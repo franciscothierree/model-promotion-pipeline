@@ -36,7 +36,30 @@ order.
 | Drift check every 10 minutes instead of every 5; load generator at 4 requests per second instead of 8 | Fewer 200 MiB pods starting; the load generator used 30 % of a core at 8 requests per second |
 | One replica and small requests and limits for every platform component | See the table below |
 
-MEASURED-TABLE
+Working-set memory per pod after `make demo`, from cAdvisor (`make footprint`):
+
+| Pod | MiB |
+|---|---|
+| Grafana | 249 |
+| MLflow | 237 |
+| Serving API, 2 pods | 180 + 167 |
+| SeaweedFS | 108 |
+| Load generator | 85 |
+| Prometheus | 51 |
+| PostgreSQL | 40 |
+| Argo Rollouts controller | 31 |
+| Argo Server | 28 |
+| Argo workflow controller | 26 |
+| Alertmanager | 18 |
+| CoreDNS | 17 |
+| Pushgateway | 15 |
+| Total in pods | 1251 |
+
+The node container as a whole, Kubernetes included (`docker stats`, sampled
+every 20 seconds during `make demo`): 2.17 GiB at rest after the demo, 2.56 GiB
+at the peak, during the canary, when a third serving pod and the deploy step
+run. At that peak the VM still had 0.70 GiB available. A pipeline step pod
+uses 150 to 320 MiB while it runs.
 
 Two things are not memory but come from the same machine:
 
@@ -44,9 +67,10 @@ Two things are not memory but come from the same machine:
   built as one extra layer on top of the 856 MB serving image, so the two
   share everything else. Importing both into the node costs the same space a
   second time.
-- CPU. With 2 vCPUs, a busy host makes every step slower. The same pipeline
-  took 3 minutes on a quiet host and 20 minutes while another build was
-  running. The demo's waits are sized for the slow case.
+- CPU. With 2 vCPUs, a busy host makes every step slower. Training and deploying
+  v1 took 3 minutes on a quiet host; while another project was compiling on
+  the same machine it had not finished after 17 minutes. The demo's waits are
+  sized for a slow host.
 
 ## Consequences
 

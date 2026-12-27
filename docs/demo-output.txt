@@ -1,0 +1,287 @@
+docker build -f docker/Dockerfile --target serving -t mpp-serving:dev .
+#0 building with "colima" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.75kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.7s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#4 DONE 0.6s
+
+#5 [internal] load metadata for ghcr.io/astral-sh/uv:0.14.0
+#5 DONE 0.7s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 83B 0.0s done
+#6 DONE 0.0s
+
+#7 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
+#7 resolve ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f 0.0s done
+#7 DONE 0.0s
+
+#8 [serving 1/5] FROM docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+#8 resolve docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 0.0s done
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 916B 0.0s done
+#9 DONE 0.0s
+
+#10 [serving 2/5] RUN useradd --uid 10001 --create-home mpp
+#10 CACHED
+
+#11 [serving 3/5] WORKDIR /app
+#11 CACHED
+
+#12 [serving 4/5] RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv     --mount=type=bind,source=pyproject.toml,target=pyproject.toml     --mount=type=bind,source=uv.lock,target=uv.lock     --mount=type=bind,source=README.md,target=README.md     --mount=type=bind,source=src,target=src     uv sync --frozen --no-dev --no-editable --extra serving
+#12 CACHED
+
+#13 [serving 5/5] WORKDIR /home/mpp
+#13 CACHED
+
+#14 exporting to image
+#14 exporting layers done
+#14 exporting manifest sha256:a88ac9c1dbf37ee0115e96ba3853b6d9a8e8a57bfa3b4d938323612ec7d52b1b done
+#14 exporting config sha256:4db4ac80d91e7e64e823ce6fb80925e940256fc2c5bc527a3c6fa946222c7ba4 done
+#14 exporting attestation manifest sha256:dbf85da533f73af0cc428a67404cdd8d039528fd4afc7b16aaef0d3e3ab8ee56 0.0s done
+#14 exporting manifest list sha256:f6629bfc04f31d4e1807c9252317937c09fe1fe964a51cb8650f8dd586ac24b6
+#14 exporting manifest list sha256:f6629bfc04f31d4e1807c9252317937c09fe1fe964a51cb8650f8dd586ac24b6 0.0s done
+#14 naming to docker.io/library/mpp-serving:dev done
+#14 unpacking to docker.io/library/mpp-serving:dev 0.0s done
+#14 DONE 0.2s
+docker build -f docker/Dockerfile --target pipeline -t mpp-pipeline:dev .
+#0 building with "colima" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.75kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.2s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#4 DONE 0.2s
+
+#5 [internal] load metadata for ghcr.io/astral-sh/uv:0.14.0
+#5 DONE 0.3s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 83B done
+#6 DONE 0.0s
+
+#7 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
+#7 resolve ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f 0.0s done
+#7 DONE 0.0s
+
+#8 [serving 1/5] FROM docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+#8 resolve docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 0.0s done
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 916B done
+#9 DONE 0.0s
+
+#10 [pipeline 2/3] RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv     --mount=type=bind,source=pyproject.toml,target=pyproject.toml     --mount=type=bind,source=uv.lock,target=uv.lock     --mount=type=bind,source=README.md,target=README.md     --mount=type=bind,source=src,target=src     uv sync --frozen --no-dev --no-editable --extra serving --extra pipeline --extra server
+#10 CACHED
+
+#11 [serving 3/5] WORKDIR /app
+#11 CACHED
+
+#12 [serving 2/5] RUN useradd --uid 10001 --create-home mpp
+#12 CACHED
+
+#13 [pipeline 1/3] WORKDIR /app
+#13 CACHED
+
+#14 [serving 4/5] RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv     --mount=type=bind,source=pyproject.toml,target=pyproject.toml     --mount=type=bind,source=uv.lock,target=uv.lock     --mount=type=bind,source=README.md,target=README.md     --mount=type=bind,source=src,target=src     uv sync --frozen --no-dev --no-editable --extra serving
+#14 CACHED
+
+#15 [serving 5/5] WORKDIR /home/mpp
+#15 CACHED
+
+#16 [pipeline 3/3] WORKDIR /home/mpp
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 exporting manifest sha256:29d8a12d2166a5384f5bfd9719780d7bafc8465d313ddde1a1fe2483e2d89b85 done
+#17 exporting config sha256:ca37955806a3b47d8c70a7da47a1f5e20c210b5b491c48b90cfd60b3302e47b5 done
+#17 exporting attestation manifest sha256:6fc3507e79f9ad4f2a3c2a2feb671160c45293281ede373f66e3350913fb70ca done
+#17 exporting manifest list sha256:e13ed5ee2d095a17180fbb784737ce72adb9f06cca41803d13b838538ab74694 done
+#17 naming to docker.io/library/mpp-pipeline:dev done
+#17 unpacking to docker.io/library/mpp-pipeline:dev done
+#17 DONE 0.1s
+scripts/check-image-skew.sh
+feature code identical in both images (sha256 115941cecc0c206231f7b6b75a8b906ebb3da7f0ed185619ea64db16c576235c)
+model libraries identical in both images (numpy 2.5.5 scikit-learn 1.10.0 skops 0.16.0)
+scripts/cluster.sh create
+INFO[0000] Prep: Network                                
+INFO[0000] Created network 'k3d-mpp'                    
+INFO[0000] Created image volume k3d-mpp-images          
+INFO[0000] Starting new tools node...                   
+INFO[0000] Starting node 'k3d-mpp-tools'                
+INFO[0001] Creating node 'k3d-mpp-server-0'             
+INFO[0001] Using the k3d-tools node to gather environment information 
+INFO[0001] Starting new tools node...                   
+INFO[0001] Starting node 'k3d-mpp-tools'                
+INFO[0002] Starting cluster 'mpp'                       
+INFO[0002] Starting servers...                          
+INFO[0002] Starting node 'k3d-mpp-server-0'             
+INFO[0009] All agents already running.                  
+INFO[0009] All helpers already running.                 
+INFO[0009] Injecting records for hostAliases (incl. host.k3d.internal) and for 2 network members into CoreDNS configmap... 
+INFO[0011] Cluster 'mpp' created successfully!          
+INFO[0011] --kubeconfig-update-default=false --> sets --kubeconfig-switch-context=false 
+INFO[0011] You can now use it like this:                
+export KUBECONFIG=$(k3d kubeconfig write mpp)
+kubectl cluster-info
+node/k3d-mpp-server-0 condition met
+scripts/install.sh
+
+==> Loading images into the cluster
+INFO[0000] Importing image(s) into cluster 'mpp'        
+INFO[0000] Saving 2 image(s) from runtime...            
+INFO[0010] Importing images into nodes...               
+INFO[0010] Importing images from tarball '/k3d/images/k3d-mpp-images-20261227170709.tar' into node 'k3d-mpp-server-0'... 
+INFO[0040] Removing the tarball(s) from image volume... 
+INFO[0041] Removing k3d-tools node...                   
+INFO[0042] Successfully imported image(s)               
+INFO[0042] Successfully imported 2 image(s) into 1 cluster(s) 
+
+==> Installing Argo Workflows and Argo Rollouts
+customresourcedefinition.apiextensions.k8s.io/workflows.argoproj.io condition met
+customresourcedefinition.apiextensions.k8s.io/rollouts.argoproj.io condition met
+customresourcedefinition.apiextensions.k8s.io/analysistemplates.argoproj.io condition met
+customresourcedefinition.apiextensions.k8s.io/workfloweventbindings.argoproj.io condition met
+
+==> Creating namespace, credentials and build metadata
+
+==> Installing MLflow, monitoring, pipeline and serving
+
+==> Waiting for the platform to be ready
+Waiting for deployment "workflow-controller" rollout to finish: 0 of 1 updated replicas are available...
+deployment "workflow-controller" successfully rolled out
+Waiting for deployment "argo-server" rollout to finish: 0 of 1 updated replicas are available...
+deployment "argo-server" successfully rolled out
+deployment "argo-rollouts" successfully rolled out
+Waiting for deployment "postgres" rollout to finish: 0 of 1 updated replicas are available...
+deployment "postgres" successfully rolled out
+Waiting for deployment "seaweedfs" rollout to finish: 0 of 1 updated replicas are available...
+deployment "seaweedfs" successfully rolled out
+Waiting for deployment "mlflow" rollout to finish: 0 of 1 updated replicas are available...
+deployment "mlflow" successfully rolled out
+deployment "prometheus" successfully rolled out
+deployment "alertmanager" successfully rolled out
+deployment "pushgateway" successfully rolled out
+Waiting for deployment "grafana" rollout to finish: 0 of 1 updated replicas are available...
+deployment "grafana" successfully rolled out
+scripts/demo.sh
+
+==> 1/6 Train v1 on baseline data and deploy it
+  workflow: train-and-promote-q7bnn
+  [17:09:03] | rollout: not created yet
+  [17:09:09] validate-data=Pending | rollout: not created yet
+  [17:09:14] validate-data=Running | rollout: not created yet
+  [17:09:25] train=Pending validate-data=Succeeded | rollout: not created yet
+  [17:09:36] train=Running validate-data=Succeeded | rollout: not created yet
+  [17:09:47] evaluate=Pending train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:09:57] evaluate=Running train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:10:08] evaluate=Succeeded register=Pending train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:10:18] evaluate=Succeeded gate=Pending register=Succeeded train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:10:29] evaluate=Succeeded gate=Running register=Succeeded train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:10:40] deploy=Pending evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: not created yet
+  [17:10:45] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=2/2 pods-on-new-version=2/2
+  [17:11:57] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:12:12] deploy=Succeeded evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+    2026-12-27 17:10:26,030 INFO input_schema    PASS  matches the serving feature schema
+    2026-12-27 17:10:26,032 INFO min_auc         PASS  auc 0.8307 vs floor 0.7000
+    2026-12-27 17:10:26,032 INFO latency_p95     PASS  p95 13.43 ms vs budget 50.00 ms
+    2026-12-27 17:10:26,032 INFO beats_champion  PASS  no champion yet: first promotion
+    2026-12-27 17:10:26,033 INFO gate PASSED: v1 is the champion
+  registry:
+    champion   -> v1
+    previous   -> (unset)
+    candidate  -> (unset)
+  provenance recorded on v1:
+    mpp.data_hash = aff220db0dd1254c281fd63a7a817ebeac29c8b32d60987bbaa2cb7b05102cf7
+    mpp.gate = passed
+    mpp.git_commit = d87741cdebf1f4e330d83278853898a8870d7ebb
+    mpp.image_digest = sha256:e13ed5ee2d095a17180fbb784737ce72adb9f06cca41803d13b838538ab74694
+    mpp.status = champion
+  serving pods:
+    churn-api-7797885db7-9fc4f  model-version=1  Running
+    churn-api-7797885db7-msw9s  model-version=1  Running
+
+==> 2/6 Inject drift: the data source switches to the drifted regime
+  live traffic now comes from the drifted regime; waiting 75 s for it to reach every replica
+
+==> 3/6 Drift check (Evidently) against v1's training data
+  (the CronWorkflow runs this check every 10 minutes; the demo runs it now)
+    2026-12-27 17:13:54,863 INFO drift check against v1 training data: 4 columns drifted, share 0.80
+  mpp_drift_share in Prometheus: 0.8
+
+==> 4/6 Alert fires and starts the retraining workflow
+  alert state: firing
+  workflow started by Alertmanager: retrain-on-drift-649pv
+
+==> 5/6 Retraining, promotion gate, canary rollout
+  [17:14:11] validate-data=Pending | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:14:22] train=Pending validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:14:32] train=Running validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:14:53] evaluate=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:15:03] evaluate=Running train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:15:14] evaluate=Succeeded register=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:15:25] evaluate=Succeeded register=Running train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:15:36] evaluate=Succeeded gate=Pending register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:16:00] evaluate=Succeeded gate=Running register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:16:27] deploy=Pending evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:16:33] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:16:38] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=0/2 pods-on-new-version=1/2
+  [17:16:43] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=1/2 pods-on-new-version=1/2
+  [17:19:05] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=2/2 pods-on-new-version=1/2
+  [17:19:12] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=2/2 pods-on-new-version=2/2
+  [17:19:51] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [17:20:32] deploy=Succeeded evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  gate:
+    2026-12-27 17:16:09,086 INFO input_schema    PASS  matches the serving feature schema
+    2026-12-27 17:16:09,087 INFO min_auc         PASS  auc 0.8025 vs floor 0.7000
+    2026-12-27 17:16:09,088 INFO latency_p95     PASS  p95 10.84 ms vs budget 50.00 ms
+    2026-12-27 17:16:09,088 INFO beats_champion  PASS  auc 0.8025 vs champion v1 0.6294 + margin 0.0100
+    2026-12-27 17:16:09,088 INFO gate PASSED: v2 is the champion
+  canary:
+    2026-12-27 17:16:33,843 INFO rolling out v2 (currently deployed: v1)
+    2026-12-27 17:16:33,954 INFO phase=Healthy step=2 updated=2/2 message=''
+    2026-12-27 17:16:39,039 INFO phase=Progressing step=0 updated=1/2 message='more replicas need to be updated'
+    2026-12-27 17:16:44,081 INFO phase=Progressing step=1 updated=1/2 message='more replicas need to be updated'
+    2026-12-27 17:19:05,208 INFO phase=Progressing step=2 updated=1/2 message='more replicas need to be updated'
+    2026-12-27 17:19:12,039 INFO phase=Progressing step=2 updated=2/2 message='old replicas are pending termination'
+    2026-12-27 17:19:56,645 INFO phase=Healthy step=2 updated=2/2 message=''
+    2026-12-27 17:19:56,705 INFO rollout complete: v2 serves 100% of traffic
+  analysis runs:
+    NAME                       STATUS       AGE
+    churn-api-5965f8d4d8-2-1   Successful   3m50s
+
+==> 6/6 Result
+  registry:
+    champion   -> v2
+    previous   -> v1
+    candidate  -> (unset)
+  serving pods:
+    churn-api-5965f8d4d8-bz5wd  model-version=2  Running
+    churn-api-5965f8d4d8-hlhsp  model-version=2  Running
+  waiting 45 s, then checking drift against v2's training data
+    2026-12-27 17:21:48,622 INFO drift check against v2 training data: 0 columns drifted, share 0.00
+  mpp_drift_share in Prometheus: 0
+
+==> Done: v1 -> v2. Run 'make ui' for MLflow, Argo, Grafana; 'make demo-bad-model' for the rollback.

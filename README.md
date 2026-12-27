@@ -65,7 +65,18 @@ Requirements:
 - kubectl, uv, make, python3, git, openssl
 - Network access on first install: the Argo manifests are fetched from their GitHub releases
 
-<!-- REQUIREMENTS-MEASURED -->
+Measured on an Apple M1 with 8 GB of RAM, Docker in a Colima VM with 2 vCPUs and 3.8 GiB of memory:
+
+| | Measured |
+|---|---|
+| Cluster node at rest after `make demo` (`docker stats`) | 2.17 GiB |
+| Cluster node at its peak, during the canary | 2.56 GiB |
+| Memory left available in the VM at that peak | 0.70 GiB (two containers of another project used 0.45 GiB) |
+| `make demo`, images already built | 15 min 20 s |
+| `make demo-bad-model` | 3 min 29 s |
+| Images | `mpp-serving:dev` 856 MB, `mpp-pipeline:dev` 2.0 GB (one layer on top of the serving image) |
+
+Give the Docker VM at least 3.8 GiB and nothing else of size to run. Durations depend on how busy the host is; per-pod figures and the choices that made it fit are in [ADR 0002](docs/adr/0002-memory-budget.md).
 
 ```sh
 make demo            # build images, create the cluster, install the platform, run the scenario
@@ -89,7 +100,57 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
 
 ## What you see
 
-<!-- DEMO-OUTPUT -->
+Lines taken from a real run on the machine described above (full logs: [`docs/demo-output.txt`](docs/demo-output.txt), [`docs/demo-bad-model-output.txt`](docs/demo-bad-model-output.txt)). `make demo`:
+
+```text
+==> 1/6 Train v1 on baseline data and deploy it
+    2026-12-27 17:10:26,032 INFO min_auc         PASS  auc 0.8307 vs floor 0.7000
+    2026-12-27 17:10:26,032 INFO beats_champion  PASS  no champion yet: first promotion
+    2026-12-27 17:10:26,033 INFO gate PASSED: v1 is the champion
+    champion   -> v1
+    previous   -> (unset)
+==> 2/6 Inject drift: the data source switches to the drifted regime
+==> 3/6 Drift check (Evidently) against v1's training data
+    2026-12-27 17:13:54,863 INFO drift check against v1 training data: 4 columns drifted, share 0.80
+  mpp_drift_share in Prometheus: 0.8
+==> 4/6 Alert fires and starts the retraining workflow
+  alert state: firing
+  workflow started by Alertmanager: retrain-on-drift-649pv
+==> 5/6 Retraining, promotion gate, canary rollout
+    2026-12-27 17:16:09,087 INFO min_auc         PASS  auc 0.8025 vs floor 0.7000
+    2026-12-27 17:16:09,088 INFO beats_champion  PASS  auc 0.8025 vs champion v1 0.6294 + margin 0.0100
+    2026-12-27 17:16:09,088 INFO gate PASSED: v2 is the champion
+    2026-12-27 17:16:33,843 INFO rolling out v2 (currently deployed: v1)
+    2026-12-27 17:19:56,705 INFO rollout complete: v2 serves 100% of traffic
+    churn-api-5965f8d4d8-2-1   Successful   3m50s
+==> 6/6 Result
+    champion   -> v2
+    previous   -> v1
+    2026-12-27 17:21:48,622 INFO drift check against v2 training data: 0 columns drifted, share 0.00
+  mpp_drift_share in Prometheus: 0
+==> Done: v1 -> v2. Run 'make ui' for MLflow, Argo, Grafana; 'make demo-bad-model' for the rollback.
+```
+
+`make demo-bad-model`:
+
+```text
+==> 2/3 Train on inverted labels and force the promotion past the gate
+    2026-12-27 17:25:54,222 INFO min_auc         FAIL  auc 0.2400 vs floor 0.7000
+    2026-12-27 17:25:54,222 INFO beats_champion  FAIL  auc 0.2400 vs champion v2 0.7545 + margin 0.0100
+    2026-12-27 17:25:54,222 WARNING gate FAILED but --force is set: v3 promoted
+    2026-12-27 17:26:13,566 INFO rolling out v3 (currently deployed: v2)
+    2026-12-27 17:27:09,365 ERROR rollout of v3 ended as aborted
+    2026-12-27 17:27:10,030 WARNING registry rolled back: champion alias is v2 again
+    2026-12-27 17:27:25,547 WARNING rollout back on v2: healthy
+    prediction-distribution: Failed (failed 2, successful ) last value [0.5340787951486373]
+    error-rate: Successful (failed , successful 2) last value [0]
+    latency-p95: Successful (failed , successful 2) last value [0.04939913123020353]
+==> 3/3 Result
+  workflow phase: Failed (expected: Failed)
+    champion   -> v2
+  rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+==> Rollback verified: analysis failed, v2 still serves 100% of traffic.
+```
 
 | UI | URL | What to look at |
 |---|---|---|
@@ -163,7 +224,7 @@ Skew:
 | Drift after retraining | Share returns to 0 against the new training data | `tests/test_drift.py::test_retraining_on_drifted_data_clears_the_signal` |
 | Too few live records | Drift check raises; the job logs a skip | `tests/test_drift.py::test_too_few_live_records_is_an_error` |
 | Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 25 minutes | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
-| Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`, `scripts/check-image-skew.sh` |
+| Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`; `scripts/check-image-skew.sh` (run by `make images`) fails if the two images differ in feature code or in numpy, scikit-learn or skops version |
 | Second consecutive rollback | `RegistryStateError` | `tests/test_registry.py::test_rollback_cannot_be_applied_twice` |
 
 ## Versions
@@ -177,7 +238,7 @@ Skew:
 | scikit-learn | 1.10.0 | `uv.lock` |
 | FastAPI | 0.168.5 | `uv.lock` |
 | pandas | 2.3.3 | `uv.lock` |
-| Argo Workflows | v4.1.8 | `deploy/argo/kustomization.yaml` |
+| Argo Workflows | v4.1.8 (minimal CRDs) | `deploy/argo/kustomization.yaml`, `deploy/argo/workflows/kustomization.yaml` |
 | Argo Rollouts | v1.11.0 | `deploy/argo/rollouts/kustomization.yaml` |
 | Prometheus | v3.17.0 | `deploy/monitoring/prometheus.yaml` |
 | Alertmanager | v0.35.1 | `deploy/monitoring/alertmanager.yaml` |
@@ -186,7 +247,15 @@ Skew:
 | PostgreSQL | 18-alpine | `deploy/platform/postgres.yaml` |
 | SeaweedFS | 4.51 | `deploy/platform/seaweedfs.yaml` |
 
-<!-- CLUSTER-VERSIONS -->
+Tools used for the recorded run:
+
+| Tool | Version |
+|---|---|
+| k3d | v5.9.0, node image `rancher/k3s:v1.37.4-k3s1` (pinned in `scripts/cluster.sh`) |
+| kind | v0.33.0 (CI path; used locally only to measure its footprint) |
+| kubectl | v1.38.0 |
+| Docker | client 29.10.2, server 29.5.2, Colima 0.10.3 |
+| uv | 0.14.0 |
 
 ## CI
 
