@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from mpp import MODEL_NAME
 from mpp.features import build_features
-from mpp.gate import ProbabilisticModel
+from mpp.model import ProbabilisticModel
 from mpp.registry import CHAMPION
 from mpp.schema import validate_inputs
 

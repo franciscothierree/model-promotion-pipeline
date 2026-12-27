@@ -2,13 +2,25 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
+import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from mpp.features import build_features
 from mpp.schema import LABEL_COLUMN
+
+
+class ProbabilisticModel(Protocol):
+    """A fitted binary classifier."""
+
+    def predict_proba(self, features: pd.DataFrame) -> NDArray[np.float64]:
+        """Return class probabilities, one row per record."""
+        ...
 
 
 def train(frame: pd.DataFrame, seed: int, flip_labels: bool = False) -> Pipeline:

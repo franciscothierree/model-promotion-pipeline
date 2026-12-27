@@ -1,7 +1,7 @@
 """Pipeline steps. Each function is one node of the Argo workflow.
 
 Steps share state only through MLflow (run id, registry aliases), so every
-step can run in its own pod and be retried on its own.
+step can run in its own pod.
 """
 
 from __future__ import annotations
@@ -23,11 +23,16 @@ from mpp.features import build_features
 from mpp.model_card import ModelCard, render
 from mpp.provenance import Provenance, from_environment
 from mpp.schema import LABEL_COLUMN, validate_training_frame
-from mpp.tracking import MlflowAliasStore, load_frame, log_frame, model_input_schema
+from mpp.tracking import (
+    TEST_FILE,
+    TRAIN_FILE,
+    MlflowAliasStore,
+    load_frame,
+    log_frame,
+    model_input_schema,
+)
 
 EXPERIMENT = "churn-training"
-TRAIN_FILE = "data/train.csv"
-TEST_FILE = "data/test.csv"
 TEST_FRACTION = 0.25
 GATE_HOLDOUT_ROWS = 2000
 GATE_SEED_OFFSET = 7919
@@ -64,6 +69,7 @@ def validate_data(rows: int, seed: int, regime: Regime) -> str:
         train_frame, test_frame = train_test_split(
             frame, test_size=TEST_FRACTION, random_state=seed, stratify=frame[LABEL_COLUMN]
         )
+        mlflow.log_params({"train_rows": len(train_frame), "test_rows": len(test_frame)})
         log_frame(train_frame, TRAIN_FILE)
         log_frame(test_frame, TEST_FILE)
     return str(run.info.run_id)
@@ -120,7 +126,8 @@ def register_model(run_id: str) -> int:
             version=version,
             run_id=run_id,
             regime=run.data.params["regime"],
-            rows=int(run.data.params["rows"]),
+            train_rows=int(run.data.params["train_rows"]),
+            test_rows=int(run.data.params["test_rows"]),
             seed=int(run.data.params["seed"]),
             metrics=dict(run.data.metrics),
             provenance=provenance,
@@ -135,8 +142,9 @@ def register_model(run_id: str) -> int:
 def run_gate(regime: Regime, policy: gate.GatePolicy, force: bool = False) -> GateOutcome:
     """Compare candidate and champion on fresh data; move the alias only on pass.
 
-    The held-out set comes from the current ``regime`` with a seed derived from
-    the candidate's, so neither model has seen it.
+    The held-out set comes from the current ``regime``, drawn with a different
+    seed than the candidate's training data (the candidate's seed plus a fixed
+    offset). Nothing checks that seed against the champion's.
 
     ``force`` promotes a failing candidate anyway. It exists so the rollback
     path can be demonstrated; the decision is still recorded as failed.

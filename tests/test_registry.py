@@ -28,6 +28,29 @@ def test_promotion_keeps_the_old_champion_as_previous(store: InMemoryAliasStore)
     assert store.tags[1][registry.STATUS_TAG] == "previous"
 
 
+def test_only_the_last_replaced_champion_is_tagged_previous(store: InMemoryAliasStore) -> None:
+    for version in (1, 2, 3):
+        registry.mark_candidate(store, version)
+        registry.promote(store)
+
+    statuses = {version: tags[registry.STATUS_TAG] for version, tags in store.tags.items()}
+    assert statuses == {1: "retired", 2: "previous", 3: "champion"}
+    assert store.aliases == {"champion": 3, "previous": 2}
+
+
+def test_promoting_the_current_champion_again_replaces_nothing(store: InMemoryAliasStore) -> None:
+    for version in (1, 2):
+        registry.mark_candidate(store, version)
+        registry.promote(store)
+    registry.mark_candidate(store, 2)
+
+    promotion = registry.promote(store)
+
+    assert promotion == registry.Promotion(champion=2, previous=None)
+    assert store.aliases == {"champion": 2, "previous": 1}
+    assert store.tags[1][registry.STATUS_TAG] == "previous"
+
+
 def test_promote_without_candidate_is_an_error(store: InMemoryAliasStore) -> None:
     with pytest.raises(registry.RegistryStateError, match="no candidate"):
         registry.promote(store)

@@ -11,6 +11,9 @@ from mpp import gate, model
 from mpp.data import generate
 
 POLICY = gate.GatePolicy(min_auc=0.70, min_improvement=0.01, max_p95_latency_ms=50.0)
+# For tests that measure real models: the verdict must come from the AUC, not
+# from how busy the machine running the tests is.
+NO_LATENCY_BUDGET = gate.GatePolicy(min_auc=0.70, min_improvement=0.01, max_p95_latency_ms=60_000.0)
 
 
 def report(version: int = 2, **overrides: object) -> gate.ModelReport:
@@ -96,8 +99,8 @@ def test_measure_separates_a_stale_model_from_a_retrained_one(
     fresh = gate.measure(2, model.train(drifted, seed=2), holdout, gate.EXPECTED_INPUT_SCHEMA)
 
     assert stale.auc < 0.70 < fresh.auc
-    assert gate.decide(fresh, stale, POLICY).passed
-    assert not gate.decide(stale, fresh, POLICY).passed
+    assert gate.decide(fresh, stale, NO_LATENCY_BUDGET).passed
+    assert gate.decide(stale, fresh, NO_LATENCY_BUDGET).failures == ("min_auc", "beats_champion")
 
 
 def test_flipped_labels_produce_a_model_the_gate_rejects(drifted: pd.DataFrame) -> None:
@@ -107,13 +110,17 @@ def test_flipped_labels_produce_a_model_the_gate_rejects(drifted: pd.DataFrame) 
     )
 
     assert bad.auc < 0.5
-    assert "min_auc" in gate.decide(bad, None, POLICY).failures
+    assert gate.decide(bad, None, NO_LATENCY_BUDGET).failures == ("min_auc",)
 
 
 class SlowModel:
     """Sleeps on every call so the latency measurement has something to see."""
 
+    def __init__(self) -> None:
+        self.batch_sizes: list[int] = []
+
     def predict_proba(self, features: pd.DataFrame) -> NDArray[np.float64]:
+        self.batch_sizes.append(len(features))
         time.sleep(0.02)
         return np.tile([0.5, 0.5], (len(features), 1))
 
@@ -122,7 +129,15 @@ def test_measure_times_single_record_inference() -> None:
     holdout = generate(600, seed=5)
     holdout.loc[::2, "churned"] = 1
 
-    measured = gate.measure(1, SlowModel(), holdout, gate.EXPECTED_INPUT_SCHEMA, latency_samples=10)
+    slow = SlowModel()
+
+    measured = gate.measure(1, slow, holdout, gate.EXPECTED_INPUT_SCHEMA, latency_samples=10)
 
     assert measured.p95_latency_ms >= 20.0
     assert measured.auc == pytest.approx(0.5)
+    assert (
+        "latency_p95"
+        in gate.decide(measured, None, gate.GatePolicy(max_p95_latency_ms=10.0)).failures
+    )
+    # One scoring call, one untimed warm-up, then the timed single-record calls.
+    assert slow.batch_sizes == [600, 1, *[1] * 10]

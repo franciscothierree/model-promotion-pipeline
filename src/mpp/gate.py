@@ -2,21 +2,21 @@
 
 :func:`decide` is a pure function over two :class:`ModelReport` values and a
 :class:`GatePolicy`. :func:`measure` produces a report from a fitted model and
-a held-out frame neither model was trained on.
+a held-out frame. The pipeline draws that frame with a different seed than the
+candidate's training data; the champion's seed is not checked against it.
 """
 
 from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass
-from typing import Protocol
 
 import numpy as np
 import pandas as pd
-from numpy.typing import NDArray
 from sklearn.metrics import roc_auc_score
 
 from mpp.features import FEATURE_COLUMNS, build_features
+from mpp.model import ProbabilisticModel
 from mpp.schema import LABEL_COLUMN
 
 EXPECTED_INPUT_SCHEMA: tuple[tuple[str, str], ...] = tuple(
@@ -80,14 +80,6 @@ class GateDecision:
         }
 
 
-class ProbabilisticModel(Protocol):
-    """A fitted binary classifier."""
-
-    def predict_proba(self, features: pd.DataFrame) -> NDArray[np.float64]:
-        """Return class probabilities, one row per record."""
-        ...
-
-
 def decide(
     challenger: ModelReport,
     champion: ModelReport | None,
@@ -141,9 +133,14 @@ def measure(
     input_schema: tuple[tuple[str, str], ...],
     latency_samples: int = 200,
 ) -> ModelReport:
-    """Score ``model`` on ``holdout`` and time single-record inference."""
+    """Score ``model`` on ``holdout`` and time single-record inference.
+
+    One untimed single-record call comes first, so one-off start-up costs do
+    not land in the latency sample.
+    """
     features = build_features(holdout)
     auc = float(roc_auc_score(holdout[LABEL_COLUMN], model.predict_proba(features)[:, 1]))
+    model.predict_proba(build_features(holdout.iloc[[0]]))
     durations_ms: list[float] = []
     for position in range(min(latency_samples, len(holdout))):
         record = holdout.iloc[[position]]

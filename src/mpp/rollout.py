@@ -1,7 +1,7 @@
 """Drive an Argo Rollout to a model version and report how the canary ended.
 
 The pod template carries the model version in an annotation; changing it is
-what starts a canary. :func:`deploy` only needs a :class:`RolloutApi`, so the
+what starts a canary. :func:`set_version` and :func:`wait` only need a :class:`RolloutApi`, so the
 decision logic is tested against a fake API server.
 """
 
@@ -99,49 +99,65 @@ def wait(
     timeout_seconds: float,
     poll_seconds: float = 5.0,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
     on_progress: Callable[[str], None] = lambda _message: None,
 ) -> Outcome:
-    """Poll the Rollout until it is healthy, aborted, or the timeout expires."""
-    waited = 0.0
+    """Poll the Rollout until it is healthy, aborted, or the timeout expires.
+
+    A failed API call is reported and polling goes on: a canary lasts minutes
+    and one unreachable API server must not decide its outcome.
+    """
+    deadline = clock() + timeout_seconds
     last_message = ""
-    while waited <= timeout_seconds:
-        rollout = api.get(name)
-        if rollout is not None:
-            message = describe(rollout)
-            if message != last_message:
-                on_progress(message)
-                last_message = message
-            outcome = classify(rollout)
-            if outcome is not None:
-                return outcome
+    while clock() < deadline:
+        rollout, message = _poll(api, name)
+        if message != last_message:
+            on_progress(message)
+            last_message = message
+        outcome = None if rollout is None else classify(rollout)
+        if outcome is not None:
+            return outcome
         sleep(poll_seconds)
-        waited += poll_seconds
     return Outcome.TIMED_OUT
+
+
+def _poll(api: RolloutApi, name: str) -> tuple[Manifest | None, str]:
+    """Read the Rollout once; return it, if it could be read, with a progress line."""
+    try:
+        rollout = api.get(name)
+    except httpx.HTTPError as error:
+        return None, f"API call failed, still polling: {error!r}"
+    if rollout is None:
+        return None, "rollout not found yet"
+    return rollout, describe(rollout)
 
 
 def describe(rollout: Manifest) -> str:
     """One-line progress summary for logs."""
     status = rollout.get("status", {})
-    canary_weight = status.get("canary", {}).get("weights", {}).get("canary", {}).get("weight")
-    weight = "" if canary_weight is None else f" canary-weight={canary_weight}%"
-    step = status.get("currentStepIndex")
+    updated = f"{status.get('updatedReplicas', 0)}/{rollout['spec'].get('replicas', 1)}"
     return (
-        f"phase={status.get('phase', 'Pending')} step={step}{weight} "
-        f"message={status.get('message', '')!r}"
+        f"phase={status.get('phase', 'Pending')} step={status.get('currentStepIndex')} "
+        f"updated={updated} message={status.get('message', '')!r}"
+    )
+
+
+def service_account_client() -> httpx.Client:
+    """HTTP client for the API server, authenticated with the mounted service account."""
+    token = (_SERVICE_ACCOUNT / "token").read_text()
+    return httpx.Client(
+        base_url="https://kubernetes.default.svc",
+        headers={"Authorization": f"Bearer {token}"},
+        verify=str(_SERVICE_ACCOUNT / "ca.crt"),
+        timeout=10.0,
     )
 
 
 class InClusterRolloutApi:
     """:class:`RolloutApi` that talks to the API server with the pod's service account."""
 
-    def __init__(self, namespace: str) -> None:
-        token = (_SERVICE_ACCOUNT / "token").read_text()
-        self._client = httpx.Client(
-            base_url="https://kubernetes.default.svc",
-            headers={"Authorization": f"Bearer {token}"},
-            verify=str(_SERVICE_ACCOUNT / "ca.crt"),
-            timeout=10.0,
-        )
+    def __init__(self, namespace: str, client: httpx.Client | None = None) -> None:
+        self._client = service_account_client() if client is None else client
         self._collection = f"{_GROUP_PATH}/namespaces/{namespace}/rollouts"
 
     def get(self, name: str) -> Manifest | None:

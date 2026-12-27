@@ -14,7 +14,9 @@ from mpp.data import Regime
 from mpp.tracking import MlflowAliasStore
 
 pytestmark = pytest.mark.usefixtures("tracking")
-POLICY = gate.GatePolicy()
+# Generous latency budget: these tests are about AUC and aliases, and must not
+# fail because the machine running them is slow.
+POLICY = gate.GatePolicy(max_p95_latency_ms=60_000.0)
 
 
 def train_and_register(seed: int, regime: Regime, flip_labels: bool = False) -> tuple[str, int]:
@@ -95,6 +97,7 @@ def test_run_records_data_hash_commit_and_image_digest(monkeypatch: pytest.Monke
     assert "0123abc" in card
     assert "sha256:feed" in card
     assert "test_auc" in card
+    assert "Rows: 1500 for training, 500 held out for the test split" in card
 
 
 def test_a_run_can_be_rebuilt_from_its_recorded_parameters() -> None:

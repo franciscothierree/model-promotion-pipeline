@@ -12,7 +12,8 @@ def test_card_states_data_metrics_and_provenance() -> None:
             version=2,
             run_id="run123",
             regime="drifted",
-            rows=4000,
+            train_rows=3000,
+            test_rows=1000,
             seed=2,
             metrics={"test_auc": 0.78123, "test_accuracy": 0.7},
             provenance=Provenance("hash", "commit", "sha256:digest"),
@@ -21,7 +22,8 @@ def test_card_states_data_metrics_and_provenance() -> None:
 
     assert card.startswith("# Model card: churn-classifier v2")
     assert "| test_auc | 0.7812 |" in card
-    assert "Rows: 4000 (seed 2)" in card
+    assert "Rows: 3000 for training, 1000 held out for the test split" in card
+    assert "Seed: 2" in card
     for fact in ("`drifted`", "`hash`", "`commit`", "`sha256:digest`", "`run123`"):
         assert fact in card
     for feature in FEATURE_COLUMNS:

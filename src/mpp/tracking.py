@@ -1,4 +1,4 @@
-"""MLflow adapters: the registry alias store and artifact helpers."""
+"""MLflow adapters: the registry alias store, artifact paths and artifact helpers."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import pandas as pd
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 
-_NOT_FOUND_CODES = frozenset({"RESOURCE_DOES_NOT_EXIST", "INVALID_PARAMETER_VALUE"})
+TRAIN_FILE = "data/train.csv"
+TEST_FILE = "data/test.csv"
 
 
 class MlflowAliasStore:
@@ -24,7 +25,7 @@ class MlflowAliasStore:
         try:
             version = self._client.get_model_version_by_alias(self._name, alias)
         except MlflowException as error:
-            if error.error_code in _NOT_FOUND_CODES:
+            if _is_unset_alias(error):
                 return None
             raise
         return int(version.version)
@@ -40,6 +41,17 @@ class MlflowAliasStore:
     def set_tag(self, version: int, key: str, value: str) -> None:
         """Tag a model version."""
         self._client.set_model_version_tag(self._name, str(version), key, value)
+
+
+def _is_unset_alias(error: MlflowException) -> bool:
+    """True for the two ways MLflow says "nothing there": no model, or no such alias.
+
+    A missing alias is reported as ``INVALID_PARAMETER_VALUE`` ("... alias x not
+    found"), the same code as a malformed alias name, hence the message check.
+    """
+    if error.error_code == "RESOURCE_DOES_NOT_EXIST":
+        return True
+    return error.error_code == "INVALID_PARAMETER_VALUE" and "not found" in str(error)
 
 
 def log_frame(frame: pd.DataFrame, artifact_file: str) -> None:

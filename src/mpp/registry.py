@@ -2,14 +2,15 @@
 
 A model version moves through three aliases::
 
-    candidate --promote--> champion --(next promote)--> previous
+    candidate --promote--> champion --(next promote)--> previous --(next promote)--> retired
                               ^                            |
                               +--------- rollback ---------+
 
 ``candidate`` is what the pipeline just registered, ``champion`` is what serving
 loads, and ``previous`` is the last champion, kept so a failed rollout can be
-undone without retraining. The functions only need an :class:`AliasStore`, so
-the transitions are tested without a tracking server.
+undone without retraining. Only one version is ``previous`` at a time: the one
+it replaces loses the alias and is tagged ``retired``. The functions only need
+an :class:`AliasStore`, so the transitions are tested without a tracking server.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Protocol
 CANDIDATE = "candidate"
 CHAMPION = "champion"
 PREVIOUS = "previous"
+RETIRED = "retired"
 STATUS_TAG = "mpp.status"
 
 
@@ -62,18 +64,26 @@ def mark_candidate(store: AliasStore, version: int) -> None:
 
 
 def promote(store: AliasStore) -> Promotion:
-    """Make the candidate the champion and keep the old champion as ``previous``."""
+    """Make the candidate the champion and keep the old champion as ``previous``.
+
+    Promoting the version that already is the champion replaces nothing, so
+    ``previous`` is left alone and the result reports no replaced version.
+    """
     candidate = store.get_alias(CANDIDATE)
     if candidate is None:
         raise RegistryStateError("no candidate to promote")
-    old_champion = store.get_alias(CHAMPION)
-    if old_champion is not None and old_champion != candidate:
-        store.set_alias(PREVIOUS, old_champion)
-        store.set_tag(old_champion, STATUS_TAG, PREVIOUS)
+    champion = store.get_alias(CHAMPION)
+    replaced = None if champion == candidate else champion
+    if replaced is not None:
+        retired = store.get_alias(PREVIOUS)
+        if retired is not None:
+            store.set_tag(retired, STATUS_TAG, RETIRED)
+        store.set_alias(PREVIOUS, replaced)
+        store.set_tag(replaced, STATUS_TAG, PREVIOUS)
     store.set_alias(CHAMPION, candidate)
     store.set_tag(candidate, STATUS_TAG, CHAMPION)
     store.delete_alias(CANDIDATE)
-    return Promotion(champion=candidate, previous=old_champion)
+    return Promotion(champion=candidate, previous=replaced)
 
 
 def reject(store: AliasStore, reason: str) -> int:

@@ -17,7 +17,8 @@ class ModelCard:
     version: int
     run_id: str
     regime: str
-    rows: int
+    train_rows: int
+    test_rows: int
     seed: int
     metrics: Mapping[str, float]
     provenance: Provenance
@@ -38,7 +39,8 @@ data and must not be used for decisions about real customers.
 ## Training data
 - Source: seeded synthetic generator (`mpp.data.generate`)
 - Regime: `{card.regime}`
-- Rows: {card.rows} (seed {card.seed})
+- Rows: {card.train_rows} for training, {card.test_rows} held out for the test split
+- Seed: {card.seed}
 - Data hash: `{card.provenance.data_hash}`
 
 ## Model
