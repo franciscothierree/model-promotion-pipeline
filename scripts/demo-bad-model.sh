@@ -8,6 +8,7 @@ kubectl -n "$NS" get rollout churn-api > /dev/null 2>&1 \
   || { echo "no model is deployed yet: run 'make demo' first" >&2; exit 1; }
 
 before="$(champion_version)"
+analysis_before="$(kubectl -n "$NS" get analysisruns -o name)"
 say "1/3 Current state: v$before is the champion"
 registry_state
 echo "  serving pods:"; serving_versions
@@ -35,6 +36,10 @@ ok=true
 [ "$phase" = Failed ] || ok=false
 [ "$after" = "$before" ] || ok=false
 [ "$(kubectl -n "$NS" get rollout churn-api -o jsonpath='{.status.phase}')" = Healthy ] || ok=false
+# The failure has to be this run's canary analysis, and the Rollout has to ask for the champion again.
+if echo "$analysis_before" | grep -qx "$failed_run"; then ok=false; fi
+[ "$(kubectl -n "$NS" get "$failed_run" -o jsonpath='{.status.phase}')" = Failed ] || ok=false
+[ "$(kubectl -n "$NS" get rollout churn-api -o jsonpath='{.spec.template.metadata.annotations.mpp\.dev/model-version}')" = "$before" ] || ok=false
 if [ "$ok" = true ]; then
   say "Rollback verified: analysis failed, v$before still serves 100% of traffic."
 else
