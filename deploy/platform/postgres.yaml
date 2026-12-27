@@ -34,7 +34,7 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /var/lib/postgresql}
       volumes:
-        # Demo storage: the registry lives as long as the cluster does.
+        # Demo storage: the registry is lost when this pod is deleted.
         - name: data
           emptyDir: {}
 ---

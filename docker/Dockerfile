@@ -12,7 +12,8 @@ ENV PATH=/app/.venv/bin:$PATH \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     UV_NO_CACHE=1 \
-    MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR=false
+    MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR=false \
+    MLFLOW_DISABLE_AGENT_HINT=1
 RUN useradd --uid 10001 --create-home mpp
 WORKDIR /app
 RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv \

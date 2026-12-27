@@ -31,6 +31,8 @@ spec:
     container:
       image: mpp-pipeline:dev
       imagePullPolicy: IfNotPresent
+      # Explicit command: the executor must not look the entrypoint up in a registry.
+      command: [python, -m, mpp.cli]
       env:
         - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
       envFrom:
@@ -122,6 +124,8 @@ spec:
     # Starts the canary and waits for the verdict. If the analysis aborts the
     # rollout, it restores the previous champion in the registry and exits non-zero.
     - name: deploy
+      # Two waits of --timeout at most: the canary, then the way back.
+      activeDeadlineSeconds: 2100
       volumes:
         - name: rollout-manifest
           configMap: {name: churn-api-rollout}

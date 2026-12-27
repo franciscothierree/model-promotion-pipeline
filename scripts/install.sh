@@ -25,8 +25,12 @@ if ! kubectl -n "$NS" get secret mpp-credentials > /dev/null 2>&1; then
     --from-literal=AWS_ACCESS_KEY_ID="mpp$(openssl rand -hex 8)" \
     --from-literal=AWS_SECRET_ACCESS_KEY="$(openssl rand -hex 24)" > /dev/null
 fi
-commit="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-git diff --quiet HEAD 2>/dev/null || commit="$commit-dirty"
+commit=unknown
+if git rev-parse HEAD > /dev/null 2>&1; then
+  commit="$(git rev-parse HEAD)"
+  [ -z "$(git status --porcelain)" ] || commit="$commit-dirty"
+fi
+# Images are loaded without a registry, so the digest recorded is the local image ID.
 kubectl -n "$NS" create configmap build-info \
   --from-literal=MPP_GIT_COMMIT="$commit" \
   --from-literal=MPP_IMAGE_DIGEST="$(docker image inspect mpp-pipeline:dev --format '{{.Id}}')" \

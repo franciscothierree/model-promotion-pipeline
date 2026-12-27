@@ -12,6 +12,7 @@ spec:
       container:
         image: mpp-pipeline:dev
         imagePullPolicy: IfNotPresent
+        command: [python, -m, mpp.cli]
         args:
           - drift
           - --serving-url=http://churn-api

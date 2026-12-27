@@ -8,8 +8,11 @@ mkdir -p reports
 kubectl -n "$NS" port-forward svc/mlflow 15000:5000 > /dev/null &
 forward=$!
 trap 'kill $forward' EXIT
-sleep 3
-MLFLOW_TRACKING_URI=http://localhost:15000 uv run python - <<'PY'
+for _ in $(seq 1 15); do
+  curl -fs http://localhost:15000/health > /dev/null 2>&1 && break
+  sleep 1
+done
+MLFLOW_TRACKING_URI=http://localhost:15000 uv run --frozen --all-extras python - <<'PY'
 from pathlib import Path
 
 import mlflow

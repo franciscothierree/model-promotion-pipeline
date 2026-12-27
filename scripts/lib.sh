@@ -54,7 +54,7 @@ wait_workflow() {
 }
 
 rollout_line() {
-  kubectl -n "$NS" get rollout churn-api -o jsonpath='rollout: phase={.status.phase} step={.status.currentStepIndex}/5 pods-on-new-version={.status.updatedReplicas}/{.spec.replicas}' 2>/dev/null \
+  kubectl -n "$NS" get rollout churn-api -o jsonpath='rollout: phase={.status.phase} step={.status.currentStepIndex}/4 pods-on-new-version={.status.updatedReplicas}/{.spec.replicas}' 2>/dev/null \
     || echo "rollout: not created yet"
 }
 
@@ -108,10 +108,21 @@ serving_versions() {
     -o jsonpath='{range .items[*]}    {.metadata.name}  model-version={.metadata.annotations.mpp\.dev/model-version}  {.status.phase}{"\n"}{end}'
 }
 
+# Runs the drift check now; retries while replicas have too few recent records.
 run_drift_check() {
-  local workflow phase
-  workflow="$(submit_workflow drift-check)"
-  phase="$(wait_workflow "$workflow" 300 2>/dev/null)"
-  [ "$phase" = Succeeded ] || { echo "drift check $workflow ended as $phase" >&2; return 1; }
-  step_logs "$workflow" drift-check | grep -E 'drift check' || true
+  local workflow phase logs attempt
+  for attempt in 1 2 3; do
+    workflow="$(submit_workflow drift-check)"
+    phase="$(wait_workflow "$workflow" 300 2>/dev/null)"
+    [ "$phase" = Succeeded ] || { echo "drift check $workflow ended as $phase" >&2; return 1; }
+    logs="$(step_logs "$workflow" drift-check)"
+    if echo "$logs" | grep -q 'drift check against'; then
+      echo "$logs" | grep 'drift check against'
+      return 0
+    fi
+    echo "    drift check skipped (attempt $attempt), retrying in 20 s"
+    sleep 20
+  done
+  echo "drift check kept being skipped" >&2
+  return 1
 }

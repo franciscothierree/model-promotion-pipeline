@@ -3,35 +3,38 @@
 # The kubeconfig is written to ./.kubeconfig; ~/.kube/config is not touched.
 set -euo pipefail
 
-action="${1:?usage: cluster.sh create|delete}"
+action="${1:-}"
 cluster="${CLUSTER:-mpp}"
 provider="${CLUSTER_PROVIDER:-k3d}"
 kubeconfig="${KUBECONFIG:?KUBECONFIG must point to the project kubeconfig}"
+K3S_IMAGE="rancher/k3s:v1.35.5-k3s1"
+
+case "$provider" in
+  k3d|kind) ;;
+  *) echo "unknown CLUSTER_PROVIDER: $provider (use k3d or kind)" >&2; exit 2 ;;
+esac
 
 exists() {
-  case "$provider" in
-    k3d) k3d cluster list -o json | grep -q "\"name\": *\"$cluster\"" ;;
-    kind) kind get clusters 2>/dev/null | grep -qx "$cluster" ;;
-  esac
+  local clusters
+  if [ "$provider" = k3d ]; then
+    k3d cluster get "$cluster" > /dev/null 2>&1
+  else
+    clusters="$(kind get clusters 2>/dev/null)"
+    echo "$clusters" | grep -qx "$cluster"
+  fi
 }
 
 create() {
   if exists; then
     echo "cluster $cluster already exists ($provider)"
+  elif [ "$provider" = k3d ]; then
+    # No load balancer, ingress or service LB: nothing in the demo uses them.
+    k3d cluster create "$cluster" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb \
+      --k3s-arg "--disable=traefik@server:0" \
+      --k3s-arg "--disable=servicelb@server:0" \
+      --kubeconfig-update-default=false --wait --timeout 180s
   else
-    case "$provider" in
-      k3d)
-        # No load balancer, ingress or service LB: nothing in the demo uses them.
-        k3d cluster create "$cluster" --servers 1 --agents 0 --no-lb \
-          --k3s-arg "--disable=traefik@server:0" \
-          --k3s-arg "--disable=servicelb@server:0" \
-          --kubeconfig-update-default=false --wait --timeout 180s
-        ;;
-      kind)
-        kind create cluster --name "$cluster" --kubeconfig "$kubeconfig" --wait 180s
-        ;;
-      *) echo "unknown CLUSTER_PROVIDER: $provider" >&2; exit 2 ;;
-    esac
+    kind create cluster --name "$cluster" --kubeconfig "$kubeconfig" --wait 180s
   fi
   if [ "$provider" = k3d ]; then
     k3d kubeconfig get "$cluster" > "$kubeconfig"
@@ -43,10 +46,14 @@ create() {
 }
 
 delete() {
-  case "$provider" in
-    k3d) k3d cluster delete "$cluster" ;;
-    kind) kind delete cluster --name "$cluster" ;;
-  esac
+  if [ "$provider" = k3d ]; then
+    k3d cluster delete "$cluster"
+  else
+    kind delete cluster --name "$cluster"
+  fi
 }
 
-"$action"
+case "$action" in
+  create|delete) "$action" ;;
+  *) echo "usage: cluster.sh create|delete" >&2; exit 2 ;;
+esac

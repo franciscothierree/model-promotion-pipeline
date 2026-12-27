@@ -4,7 +4,7 @@ metadata:
   name: workflow-controller-configmap
   namespace: argo
 data:
-  # One workflow pod at a time: the node has 3.8 GB for everything.
+  # At most two workflows at once (a pipeline and a drift check): the node has 3.8 GB.
   parallelism: "2"
   executor: |
     resources:

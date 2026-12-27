@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
 
+if champion_version > /dev/null 2>&1; then
+  echo "a champion already exists: run 'make demo-clean' before 'make demo'" >&2
+  exit 1
+fi
+
 say "1/6 Train v1 on baseline data and deploy it"
 workflow="$(submit_workflow train-and-promote seed=1)"
 echo "  workflow: $workflow"

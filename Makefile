@@ -6,6 +6,8 @@ CLUSTER          ?= mpp
 CLUSTER_PROVIDER ?= k3d
 export KUBECONFIG := $(CURDIR)/.kubeconfig
 export CLUSTER CLUSTER_PROVIDER
+# The runtime dependencies live in extras (one per image); tests need all of them.
+UV_RUN := uv run --frozen --all-extras
 
 .DEFAULT_GOAL := help
 .PHONY: help test lint typecheck unit test-rules manifests images cluster platform demo demo-bad-model \
@@ -17,14 +19,14 @@ help: ## List targets
 test: lint typecheck unit ## Lint, type-check and unit tests (same as CI)
 
 lint:
-	uv run ruff check .
-	uv run ruff format --check .
+	$(UV_RUN) ruff check .
+	$(UV_RUN) ruff format --check .
 
 typecheck:
-	uv run mypy
+	$(UV_RUN) mypy
 
 unit:
-	uv run pytest
+	$(UV_RUN) pytest
 
 test-rules: ## promtool: config syntax and the drift alert's unit test (needs docker)
 	docker run --rm -v "$(CURDIR)/deploy/monitoring:/m:ro" --entrypoint promtool \
