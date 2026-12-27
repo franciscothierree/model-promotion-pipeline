@@ -8,7 +8,7 @@ A model is only allowed into production if it beats the one already there, and i
 
 - **A promotion gate as code.** Four checks decide whether a candidate replaces the champion; the decision is stored with the model ([`src/mpp/gate.py`](src/mpp/gate.py)).
 - **Registry aliases as a state machine.** `candidate`, `champion` and `previous` in the MLflow registry, with tested transitions and one level of rollback ([`src/mpp/registry.py`](src/mpp/registry.py)).
-- **Canary with automatic rollback.** An Argo Rollouts canary judged by three Prometheus queries on the canary pods alone; a failed analysis puts the Rollout and the registry back ([`deploy/serving/`](deploy/serving), [`src/mpp/deploy.py`](src/mpp/deploy.py)).
+- **Canary with automatic rollback.** An Argo Rollouts canary judged by three Prometheus queries scoped to the canary pods (one compares them with the stable pods); a failed analysis puts the Rollout and the registry back ([`deploy/serving/`](deploy/serving), [`src/mpp/deploy.py`](src/mpp/deploy.py)).
 - **Drift that starts retraining.** An Evidently check pushes a metric, a Prometheus alert fires, Alertmanager posts it to the Argo Server, and the training workflow starts ([`deploy/pipeline/`](deploy/pipeline), [`deploy/monitoring/`](deploy/monitoring)).
 - **No training/serving skew.** One feature function, one wheel in both images, tests that compare the two paths bit for bit ([`src/mpp/features.py`](src/mpp/features.py), [`tests/test_skew.py`](tests/test_skew.py)).
 - **A measured memory budget.** Every component was sized against measurements; the choices are in [ADR 0002](docs/adr/0002-memory-budget.md).
