@@ -5,55 +5,52 @@ scripts/demo-bad-model.sh
     previous   -> v1
     candidate  -> (unset)
   serving pods:
-    churn-api-5965f8d4d8-bz5wd  model-version=2  Running
-    churn-api-5965f8d4d8-hlhsp  model-version=2  Running
+    churn-api-5965f8d4d8-6k7wp  model-version=2  Running
+    churn-api-5965f8d4d8-lxrzd  model-version=2  Running
 
 ==> 2/3 Train on inverted labels and force the promotion past the gate
-  workflow: train-and-promote-sqhj8
-  [17:24:18] | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:24:23] validate-data=Pending | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:24:29] validate-data=Running | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:24:40] train=Pending validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:24:50] train=Running validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:25:17] evaluate=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:25:27] evaluate=Running train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:25:38] evaluate=Succeeded register=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:25:49] evaluate=Succeeded gate=Pending register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:25:54] evaluate=Succeeded gate=Running register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:26:05] deploy=Pending evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:26:16] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=0/2 pods-on-new-version=1/2
-  [17:26:26] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=1/2 pods-on-new-version=1/2
-  [17:27:09] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Degraded step=0/2 pods-on-new-version=1/2
-  [17:27:15] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=2/2 pods-on-new-version=2/2
-  [17:27:20] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
-  [17:27:41] deploy=Failed evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  workflow: train-and-promote-t5q47
+  [20:07:02] | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:07] validate-data=Pending | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:12] train=Pending validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:23] train=Running validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:33] evaluate=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:44] evaluate=Running train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:07:55] evaluate=Succeeded register=Pending train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:08:07] evaluate=Succeeded gate=Pending register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:08:17] evaluate=Succeeded gate=Running register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:08:28] deploy=Pending evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:08:33] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=0/2 pods-on-new-version=1/2
+  [20:08:38] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=1/2 pods-on-new-version=1/2
+  [20:09:25] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Progressing step=2/2 pods-on-new-version=2/2
+  [20:09:30] deploy=Running evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
+  [20:09:46] deploy=Failed evaluate=Succeeded gate=Succeeded register=Succeeded train=Succeeded validate-data=Succeeded | rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
   gate:
-    2026-12-27 17:25:54,222 INFO input_schema    PASS  matches the serving feature schema
-    2026-12-27 17:25:54,222 INFO min_auc         FAIL  auc 0.2400 vs floor 0.7000
-    2026-12-27 17:25:54,222 INFO latency_p95     PASS  p95 4.65 ms vs budget 50.00 ms
-    2026-12-27 17:25:54,222 INFO beats_champion  FAIL  auc 0.2400 vs champion v2 0.7545 + margin 0.0100
-    2026-12-27 17:25:54,222 WARNING gate FAILED but --force is set: v3 promoted
+    2026-12-27 20:08:12,167 INFO input_schema    PASS  matches the serving feature schema
+    2026-12-27 20:08:12,168 INFO min_auc         FAIL  auc 0.2400 vs floor 0.7000
+    2026-12-27 20:08:12,168 INFO latency_p95     PASS  p95 7.57 ms vs budget 50.00 ms
+    2026-12-27 20:08:12,168 INFO beats_champion  FAIL  auc 0.2400 vs champion v2 0.7572 + margin 0.0100
+    2026-12-27 20:08:12,168 WARNING gate FAILED but --force is set: v3 promoted
   canary:
-    2026-12-27 17:26:13,566 INFO rolling out v3 (currently deployed: v2)
-    2026-12-27 17:26:13,609 INFO phase=Healthy step=2 updated=2/2 message=''
-    2026-12-27 17:26:18,664 INFO phase=Progressing step=0 updated=1/2 message='more replicas need to be updated'
-    2026-12-27 17:26:23,820 INFO phase=Progressing step=1 updated=1/2 message='more replicas need to be updated'
-    2026-12-27 17:27:09,362 INFO phase=Degraded step=0 updated=1/2 message='RolloutAborted: Rollout aborted update to revision 3: Step-based analysis phase error/failed: Metric "prediction-distribution" assessed Failed due to failed (2) > failureLimit (1)'
-    2026-12-27 17:27:09,365 ERROR rollout of v3 ended as aborted
-    2026-12-27 17:27:10,030 WARNING registry rolled back: champion alias is v2 again
-    2026-12-27 17:27:10,087 INFO phase=Degraded step=0 updated=1/2 message='RolloutAborted: Rollout aborted update to revision 3: Step-based analysis phase error/failed: Metric "prediction-distribution" assessed Failed due to failed (2) > failureLimit (1)'
-    2026-12-27 17:27:15,308 INFO phase=Progressing step=2 updated=2/2 message='old replicas are pending termination'
-    2026-12-27 17:27:25,545 INFO phase=Healthy step=2 updated=2/2 message=''
-    2026-12-27 17:27:25,547 WARNING rollout back on v2: healthy
+    2026-12-27 20:08:29,411 INFO rolling out v3 (currently deployed: v2)
+    2026-12-27 20:08:29,466 INFO phase=Healthy step=2 updated=2/2 message=''
+    2026-12-27 20:08:34,496 INFO phase=Progressing step=0 updated=1/2 message='more replicas need to be updated'
+    2026-12-27 20:08:39,555 INFO phase=Progressing step=1 updated=1/2 message='more replicas need to be updated'
+    2026-12-27 20:09:24,936 INFO phase=Degraded step=0 updated=1/2 message='RolloutAborted: Rollout aborted update to revision 3: Step-based analysis phase error/failed: Metric "prediction-distribution" assessed Failed due to failed (2) > failureLimit (1)'
+    2026-12-27 20:09:24,937 ERROR rollout of v3 ended as aborted
+    2026-12-27 20:09:25,259 WARNING registry rolled back: champion alias is v2 again
+    2026-12-27 20:09:25,293 INFO phase=Degraded step=0 updated=1/2 message='RolloutAborted: Rollout aborted update to revision 3: Step-based analysis phase error/failed: Metric "prediction-distribution" assessed Failed due to failed (2) > failureLimit (1)'
+    2026-12-27 20:09:30,337 INFO phase=Healthy step=2 updated=2/2 message=''
+    2026-12-27 20:09:30,339 WARNING rollout back on v2: healthy
     Error: exit status 1
   analysis runs:
     NAME                       STATUS       AGE
-    churn-api-5965f8d4d8-2-1   Successful   10m
-    churn-api-7bf749958f-3-1   Failed       80s
+    churn-api-5965f8d4d8-2-1   Successful   5m27s
+    churn-api-7bf749958f-3-1   Failed       68s
   failed measurements in churn-api-7bf749958f-3-1:
-    prediction-distribution: Failed (failed 2, successful ) last value [0.5340787951486373]
+    prediction-distribution: Failed (failed 2, successful ) last value [0.5288486591988317]
     error-rate: Successful (failed , successful 2) last value [0]
-    latency-p95: Successful (failed , successful 2) last value [0.04939913123020353]
+    latency-p95: Successful (failed , successful 2) last value [0.035942065612438914]
 
 ==> 3/3 Result
   workflow phase: Failed (expected: Failed)
@@ -63,7 +60,7 @@ scripts/demo-bad-model.sh
     candidate  -> (unset)
   rollout: phase=Healthy step=2/2 pods-on-new-version=2/2
   serving pods:
-    churn-api-5965f8d4d8-bz5wd  model-version=2  Running
-    churn-api-5965f8d4d8-wtqnp  model-version=2  Running
+    churn-api-5965f8d4d8-6k7wp  model-version=2  Running
+    churn-api-5965f8d4d8-qtq6x  model-version=2  Running
 
 ==> Rollback verified: analysis failed, v2 still serves 100% of traffic.
