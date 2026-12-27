@@ -93,7 +93,7 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
 
 | UI | URL | What to look at |
 |---|---|---|
-| MLflow | http://localhost:5000 | Runs, registry aliases, model card, Evidently report |
+| MLflow | http://localhost:5001 | Runs, registry aliases, model card, Evidently report |
 | Argo | http://localhost:2746 | Workflows in namespace `mpp` |
 | Grafana | http://localhost:3000 | Dashboard "Model promotion": traffic share, error rate, p95 latency and positive prediction rate by model version, input drift share |
 | Prometheus | http://localhost:9090 | Alerts (`InputDriftDetected`) |
@@ -104,7 +104,7 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
 - **Decision record.** The checks are stored as `gate_decision.json` on the run and as the `mpp.gate` tag on the version. A rejected candidate makes the `gate` step exit non-zero, so `deploy` does not run.
 - **Aliases** ([`src/mpp/registry.py`](src/mpp/registry.py)). `candidate` is set at registration. On pass, `promote` moves the old champion to `previous` and the candidate to `champion`. On fail, `reject` drops `candidate` and tags the version `rejected`. `rollback` points `champion` back at `previous` and deletes `previous`.
 - **Deploy** ([`src/mpp/deploy.py`](src/mpp/deploy.py)). The step writes the champion's version number to the Rollout's pod-template annotation `mpp.dev/model-version`; pods receive it as `MODEL_VERSION` and load exactly that version. Changing the annotation starts the canary.
-- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 4 replicas; steps: 25% → analysis → 50% → analysis → 100%.
+- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 4 replicas; steps: 25% → analysis → 50% → analysis, then the canary is promoted to 100%.
 - **Analysis** ([`deploy/serving/analysis-template.yaml`](deploy/serving/analysis-template.yaml)). Three Prometheus queries, each measured 3 times at 15 s intervals after a 30 s delay; a second failed measurement aborts the rollout.
 
   | Metric | Passes when |
@@ -114,7 +114,7 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
   | `prediction-distribution` | absolute difference between canary and stable share of positive predictions <= 0.25 |
 
   An empty query result (canary without traffic) fails the measurement.
-- **On failure.** If the Rollout ends aborted or does not settle within the step's 900 s timeout, the deploy step calls `registry.rollback`, patches the Rollout back to the restored version, waits for it to settle and exits non-zero. A failed first deployment has no previous champion and is left as is.
+- **On failure.** If the Rollout ends aborted, does not settle within the step's 900 s timeout, or the step itself raises, the deploy step calls `registry.rollback`, patches the Rollout back to the version it was serving before (read from the Rollout, not from the registry), waits for it to settle and exits non-zero. A failed first deployment has nothing to return to and is left as is.
 - The workflow holds an Argo mutex (`promotion`), so two runs cannot move the aliases at the same time.
 
 ## Reproducibility and skew
@@ -151,7 +151,10 @@ Skew:
 | Invalid training data | Run is marked `FAILED`, nothing is trained or registered | `tests/test_pipeline.py::test_invalid_data_stops_the_pipeline_before_training`, `tests/test_schema.py` |
 | Bad model forced past the gate | Analysis fails, rollout is aborted, registry and Rollout return to the previous version | `make demo-bad-model`; forcing is recorded: `tests/test_pipeline.py::test_force_promotes_a_failing_model_and_records_that_it_was_forced` |
 | Canary aborted | `champion` alias restored, failed version tagged `rolled_back`, Rollout patched back | `tests/test_deploy.py::test_aborted_canary_rolls_back_registry_and_rollout`, `tests/test_rollout.py::test_wait_reports_an_aborted_canary` |
-| Rollout never settles | Wait ends as `timed_out` | `tests/test_rollout.py::test_wait_times_out_when_the_rollout_never_settles` |
+| Rollout never settles | Wait ends as `timed_out`; same rollback as an abort | `tests/test_rollout.py::test_wait_times_out_when_the_rollout_never_settles`, `tests/test_deploy.py::test_timed_out_canary_rolls_back_registry_and_rollout` |
+| API server error during the canary | The wait keeps polling; an error that ends the step still rolls back | `tests/test_rollout.py::test_wait_keeps_polling_when_the_api_server_fails_mid_canary`, `tests/test_deploy.py::test_error_while_waiting_still_rolls_back` |
+| `previous` alias names a version that never served | Rollout returns to the version it was serving | `tests/test_deploy.py::test_rollback_returns_to_the_deployed_version_not_to_a_previous_that_never_served` |
+| Bad model's prediction mix vs an honest retrain | Flipped model differs from stable by more than the 0.25 analysis limit; a retrained model stays under it | `tests/test_demo_premise.py::test_canary_analysis_separates_a_bad_model_from_an_honest_retrain` |
 | First deployment fails | Nothing to roll back to; step fails without touching the registry | `tests/test_deploy.py::test_failed_first_deployment_has_nothing_to_roll_back_to` |
 | No model available at start-up | The service does not start | `tests/test_serving.py::test_service_does_not_start_without_a_model` |
 | Model raises during inference | Response is 500 and counted in `mpp_http_requests_total{code="500"}` | `tests/test_serving.py::test_model_failures_are_counted_as_server_errors` |
@@ -159,7 +162,7 @@ Skew:
 | Input drift | Drift share >= 0.5 on drifted traffic, 0 on same-regime traffic | `tests/test_drift.py::test_drifted_traffic_is_detected`, `tests/test_drift.py::test_same_regime_shows_no_drift` |
 | Drift after retraining | Share returns to 0 against the new training data | `tests/test_drift.py::test_retraining_on_drifted_data_clears_the_signal` |
 | Too few live records | Drift check raises; the job logs a skip | `tests/test_drift.py::test_too_few_live_records_is_an_error` |
-| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, and resolves at 0 | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
+| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 15 minutes | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
 | Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`, `scripts/check-image-skew.sh` |
 | Second consecutive rollback | `RegistryStateError` | `tests/test_registry.py::test_rollback_cannot_be_applied_twice` |
 
@@ -204,10 +207,11 @@ This shows the platform side of MLOps: pipeline, registry, gates, rollout, rollb
 - Traffic is split by pod ratio, not by a router (ADR 0004).
 - One level of rollback. A second consecutive rollback raises an error.
 - Alias moves are separate API calls, not a transaction. A crash between two calls is not repaired automatically.
+- The gate moves `champion` before the canary runs. If the deploy step dies after the gate, or a rollback finds no `previous`, the registry and the Rollout disagree and only the step's log says so (ADR 0003).
 - Drift is measured on inputs only, sampled from one replica's in-memory buffer of the last 500 records.
 - No authentication on the UIs: Argo Server runs with `--auth-mode=server` over plain HTTP and Grafana grants anonymous Admin. This is a local demo configuration.
 - No GPU, no feature store, no multi-model serving.
-- The recorded image "digest" is the local Docker image ID. Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
+- The recorded image "digest" is the local Docker image ID of the pipeline image (which is built on top of the serving image). Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
 
 ## Licence
 

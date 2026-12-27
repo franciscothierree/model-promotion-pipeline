@@ -41,8 +41,10 @@ hashes to the `AnalysisTemplate` as `canary-hash` and `stable-hash`
   absolute difference of 0.25. The tolerance is wide on purpose: a retrained
   model is promoted because the relation between inputs and label changed, so
   its positive share is expected to differ from the old model's. The check is
-  meant to stop a model whose output is inverted or collapsed to one class. The
-  value 0.25 was chosen, not derived from a measurement in this repository.
+  meant to stop a model whose output is inverted or collapsed to one class. On
+  the synthetic data the honest retrain differs from the stale model by 0.16
+  and the label-flipped model by 0.57; `tests/test_demo_premise.py` holds both
+  sides of the 0.25 limit.
 - The first deployment has no stable version to compare with; the Rollout is
   created directly at the champion's version and no canary runs.
 
