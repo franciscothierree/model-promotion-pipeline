@@ -9,6 +9,15 @@ if champion_version > /dev/null 2>&1; then
   exit 1
 fi
 
+# The scheduled drift check is paused for the length of the demo, which runs
+# the same check by hand at the moments the story needs it.
+schedule() { # true|false
+  kubectl -n "$NS" patch cronworkflow drift-check --type merge \
+    -p "{\"spec\":{\"suspend\":$1}}" > /dev/null
+}
+schedule true
+trap 'schedule false' EXIT
+
 say "1/6 Train v1 on baseline data and deploy it"
 workflow="$(submit_workflow train-and-promote seed=1)"
 echo "  workflow: $workflow"
@@ -29,6 +38,7 @@ echo "  live traffic now comes from the drifted regime; waiting 75 s for it to r
 sleep 75
 
 say "3/6 Drift check (Evidently) against v$v1's training data"
+echo "  (the CronWorkflow runs this check every 10 minutes; the demo runs it now)"
 run_drift_check
 echo "  mpp_drift_share in Prometheus: $(prom_value mpp_drift_share)"
 
