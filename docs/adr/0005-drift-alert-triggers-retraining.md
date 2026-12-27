@@ -16,11 +16,15 @@ Use what is already running:
    recent live inputs with the champion's training data using Evidently and
    pushes `mpp_drift_share` to the Pushgateway. A batch job cannot be
    scraped, hence the push.
-2. Prometheus evaluates `InputDriftDetected` (`mpp_drift_share >= 0.5`).
+2. Prometheus evaluates `InputDriftDetected`: `mpp_drift_share >= 0.5`, and
+   the result is less than 15 minutes old (the Pushgateway never expires a
+   value, so the rule checks `mpp_drift_last_check_timestamp_seconds`).
 3. Alertmanager posts the alert to the Argo Server's built-in event endpoint,
    `/api/v1/events/mpp/drift`, authenticating with its own service-account
    token. Its Role allows exactly: list event bindings, get workflow
-   templates, create workflows.
+   templates, create workflows. Kubernetes RBAC cannot restrict `create` by
+   name, so this account could create any Workflow in the `mpp` namespace;
+   only Alertmanager holds its token.
 4. A `WorkflowEventBinding` matches `discriminator == "drift" &&
    payload.status == "firing"` and submits `train-and-promote`.
 

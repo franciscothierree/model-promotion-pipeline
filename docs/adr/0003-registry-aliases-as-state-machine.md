@@ -21,7 +21,7 @@ Three aliases on the registered model `churn-classifier`, moved only by
 
 Transitions: `mark_candidate`, `promote`, `reject`, `rollback`. Each version
 also carries a `mpp.status` tag (`candidate`, `champion`, `previous`,
-`rejected`, `rolled_back`) so its history stays readable after aliases move.
+`retired`, `rejected`, `rolled_back`) so its history stays readable after aliases move.
 
 The functions take an `AliasStore` protocol. Tests use an in-memory store
 (`tests/test_registry.py`) and the real MLflow registry on SQLite
@@ -44,6 +44,11 @@ to the `champion` alias, which is convenient outside the cluster.
   an Argo mutex (`promotion`) so two pipelines cannot interleave them; a crash
   between two calls is not repaired automatically.
 - The registry is the source of truth for "what should serve"; the Rollout is
-  the source of truth for "what does serve". After a failed canary the deploy
-  step brings both back in line (registry rollback, then Rollout back to the
-  restored version).
+  the source of truth for "what does serve". The gate moves `champion` before
+  the canary runs, so during a canary the alias names a version that is not
+  yet proven. After a failed canary the deploy step puts the Rollout back on
+  the version it was serving (read from the Rollout before patching) and rolls
+  the registry back to `previous`.
+- The two can still disagree, and only a log line says so: when an earlier
+  deploy step died after the gate (so `previous` never served), or when there
+  is no `previous` to restore. Nothing reconciles this automatically.
