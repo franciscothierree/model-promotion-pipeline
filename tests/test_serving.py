@@ -30,6 +30,15 @@ def client(baseline: pd.DataFrame) -> Iterator[TestClient]:
         yield test_client
 
 
+def predicted_total(client: TestClient) -> float:
+    """Sum of ``mpp_predictions_total`` over both classes."""
+    return sum(
+        float(line.rsplit(" ", 1)[1])
+        for line in client.get("/metrics").text.splitlines()
+        if line.startswith("mpp_predictions_total{")
+    )
+
+
 def test_predict_returns_one_prediction_per_record(
     client: TestClient, baseline: pd.DataFrame
 ) -> None:
@@ -52,9 +61,12 @@ def test_health_reports_the_loaded_version(client: TestClient) -> None:
     [{"contract": "lifetime"}, {"tenure_months": -3}, {"usage_gb": "a lot"}],
 )
 def test_invalid_records_are_refused(client: TestClient, override: dict[str, object]) -> None:
-    response = client.post("/predict", json={"records": [{**RECORD, **override}]})
+    response = client.post("/predict", json={"records": [RECORD, {**RECORD, **override}]})
 
     assert response.status_code == 422
+    # The whole batch is refused: nothing predicted, nothing kept for the drift job.
+    assert predicted_total(client) == 0.0
+    assert client.get("/recent").json() == []
 
 
 def test_empty_batch_is_refused(client: TestClient) -> None:
@@ -70,12 +82,15 @@ def test_metrics_expose_requests_latency_and_prediction_mix(client: TestClient) 
     assert 'mpp_http_requests_total{code="200",model_version="7"} 1.0' in text
     assert 'mpp_http_requests_total{code="422",model_version="7"} 1.0' in text
     assert 'mpp_http_request_duration_seconds_count{model_version="7"} 2.0' in text
-    predicted = sum(
-        float(line.rsplit(" ", 1)[1])
-        for line in text.splitlines()
-        if line.startswith("mpp_predictions_total{")
-    )
-    assert predicted == 2.0
+    assert predicted_total(client) == 2.0
+
+
+def test_both_prediction_series_exist_before_the_first_request(client: TestClient) -> None:
+    # The canary analysis divides by these series; a missing one is an empty result.
+    text = client.get("/metrics").text
+
+    assert 'mpp_predictions_total{model_version="7",prediction="0"} 0.0' in text
+    assert 'mpp_predictions_total{model_version="7",prediction="1"} 0.0' in text
 
 
 def test_recent_inputs_are_kept_for_the_drift_job(client: TestClient) -> None:
