@@ -6,12 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from mlflow.exceptions import MlflowException
 from numpy.typing import NDArray
 
-from mpp import model
+from mpp import gate, model, pipeline
 from mpp.features import build_features
 from mpp.schema import RAW_COLUMNS
-from mpp.serving.app import LoadedModel, create_app
+from mpp.serving.app import LoadedModel, create_app, load_from_registry
 
 RECORD = {
     "tenure_months": 12,
@@ -104,3 +105,26 @@ def test_service_does_not_start_without_a_model() -> None:
 
     with pytest.raises(LookupError), TestClient(create_app(missing)):
         pass
+
+
+@pytest.mark.usefixtures("tracking")
+def test_a_pod_loads_the_pinned_version_not_the_champion(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Two promotions: v1 is `previous`, v2 is `champion`.
+    policy = gate.GatePolicy(min_improvement=-1.0, max_p95_latency_ms=60_000.0)
+    for seed in (1, 2):
+        run_id = pipeline.validate_data(2000, seed, "baseline")
+        pipeline.train_model(run_id)
+        pipeline.register_model(run_id)
+        assert pipeline.run_gate("baseline", policy).promoted
+
+    # A stable pod restarted during the canary of v2 must come back on v1.
+    monkeypatch.setenv("MODEL_VERSION", "1")
+    assert load_from_registry().version == 1
+
+    monkeypatch.delenv("MODEL_VERSION")
+    assert load_from_registry().version == 2
+
+    # "0" is the manifest's placeholder: it must fail, not fall back to the alias.
+    monkeypatch.setenv("MODEL_VERSION", "0")
+    with pytest.raises(MlflowException):
+        load_from_registry()
