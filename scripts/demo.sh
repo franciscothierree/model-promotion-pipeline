@@ -34,12 +34,12 @@ echo "  mpp_drift_share in Prometheus: $(prom_value mpp_drift_share)"
 
 say "4/6 Alert fires and starts the retraining workflow"
 retrain=""
-for _ in $(seq 1 36); do
+for _ in $(seq 1 72); do
   retrain="$(kubectl -n "$NS" get workflows -o name | grep retrain-on-drift- | head -1 | cut -d/ -f2 || true)"
   [ -n "$retrain" ] && break
   sleep 5
 done
-[ -n "$retrain" ] || { echo "no retraining workflow appeared within 3 minutes" >&2; exit 1; }
+[ -n "$retrain" ] || { echo "no retraining workflow appeared within 6 minutes" >&2; exit 1; }
 echo "  alert state: $(prom_value 'ALERTS{alertname="InputDriftDetected",alertstate="firing"}' | sed 's/^1$/firing/')"
 echo "  workflow started by Alertmanager: $retrain"
 
