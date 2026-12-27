@@ -7,10 +7,13 @@ data:
   # One workflow at a time: a pipeline step and a drift check side by side
   # cost about 400 MiB the node does not have (ADR 0002). Others wait in line.
   parallelism: "1"
+  # The limit is a ceiling, not a reservation. 128Mi was enough on the local
+  # arm64 node; on a GitHub amd64 runner the init container that copies the
+  # executor binary was OOM-killed at that limit (first CI run).
   executor: |
     resources:
       requests: {cpu: 10m, memory: 32Mi}
-      limits: {memory: 128Mi}
+      limits: {memory: 256Mi}
   workflowDefaults: |
     spec:
       ttlStrategy:
