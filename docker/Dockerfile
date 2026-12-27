@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Two images from one wheel:
-#   serving  - FastAPI + mlflow-skinny + scikit-learn
+#   serving  - FastAPI + mlflow-skinny + scikit-learn + skops
 #   pipeline - serving plus full MLflow and Evidently (also runs the MLflow server)
 # `pipeline` is built FROM `serving` and only adds a layer, so both ship the
 # same feature code and the pair costs one image's worth of disk.

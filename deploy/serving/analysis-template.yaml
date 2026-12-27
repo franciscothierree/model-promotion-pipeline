@@ -1,4 +1,6 @@
-# Canary SLOs, evaluated on live Prometheus data for the canary pods only.
+# Canary SLOs, evaluated on live Prometheus data. error-rate and latency-p95
+# read the canary pods only; prediction-distribution compares the canary pods
+# with the stable pods.
 # Each metric is measured 3 times, 15 s apart; two failed measurements abort
 # the rollout. A canary that receives no traffic fails: no evidence, no promotion.
 apiVersion: argoproj.io/v1alpha1
