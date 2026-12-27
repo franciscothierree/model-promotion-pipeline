@@ -48,19 +48,27 @@ spec:
         - name: mlflow
           image: mpp-pipeline:dev
           imagePullPolicy: IfNotPresent
-          command: [mlflow, server]
-          args:
-            - --host=0.0.0.0
-            - --port=5000
-            - --workers=1
-            - --backend-store-uri=postgresql+psycopg2://mlflow:$(POSTGRES_PASSWORD)@postgres:5432/mlflow
-            - --artifacts-destination=s3://mlflow
-            - --serve-artifacts
-            - --allowed-hosts=mlflow:5000,mlflow.mpp:5000,mlflow.mpp.svc:5000,mlflow.mpp.svc.cluster.local:5000,localhost:*,127.0.0.1:*
+          # The app is started directly under uvicorn. `mlflow server` starts
+          # the same app as a child process and stays resident itself, which
+          # costs about 190 MiB (measured; ADR 0002). The settings below are
+          # the ones that command passes to its child for
+          # --backend-store-uri, --serve-artifacts, --artifacts-destination
+          # and --allowed-hosts in MLflow 3.19.0.
+          command: [python, -m, uvicorn]
+          args: [--host=0.0.0.0, --port=5000, --workers=1, "mlflow.server.fastapi_app:app"]
           env:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: {name: mpp-credentials, key: POSTGRES_PASSWORD}
+            - name: _MLFLOW_SERVER_FILE_STORE
+              value: postgresql+psycopg2://mlflow:$(POSTGRES_PASSWORD)@postgres:5432/mlflow
+            - name: _MLFLOW_SERVER_REGISTRY_STORE
+              value: postgresql+psycopg2://mlflow:$(POSTGRES_PASSWORD)@postgres:5432/mlflow
+            - {name: _MLFLOW_SERVER_ARTIFACT_ROOT, value: "mlflow-artifacts:/"}
+            - {name: _MLFLOW_SERVER_SERVE_ARTIFACTS, value: "true"}
+            - {name: _MLFLOW_SERVER_ARTIFACT_DESTINATION, value: "s3://mlflow"}
+            - name: MLFLOW_SERVER_ALLOWED_HOSTS
+              value: mlflow:5000,mlflow.mpp:5000,mlflow.mpp.svc:5000,mlflow.mpp.svc.cluster.local:5000,localhost:*,127.0.0.1:*
             # The job executor (GenAI evaluation workers) alone takes ~1 GiB; see ADR 0002.
             - {name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION, value: "false"}
             - {name: MLFLOW_S3_ENDPOINT_URL, value: "http://seaweedfs:8333"}

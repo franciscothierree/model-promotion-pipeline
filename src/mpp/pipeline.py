@@ -33,6 +33,10 @@ from mpp.tracking import (
 )
 
 EXPERIMENT = "churn-training"
+# The run's model is addressed by its logged-model URI (models:/<id>). A
+# runs:/<id>/model URI makes the client probe the run's own artifact folder
+# first, which an S3-backed artifact proxy answers with retried 500s.
+MODEL_URI_TAG = "mpp.model_uri"
 TEST_FRACTION = 0.25
 GATE_HOLDOUT_ROWS = 2000
 GATE_SEED_OFFSET = 7919
@@ -75,6 +79,12 @@ def validate_data(rows: int, seed: int, regime: Regime) -> str:
     return str(run.info.run_id)
 
 
+def model_uri(run_id: str) -> str:
+    """URI of the model logged by a training run."""
+    uri: str = MlflowClient().get_run(run_id).data.tags[MODEL_URI_TAG]
+    return uri
+
+
 def train_model(run_id: str, flip_labels: bool = False) -> None:
     """Fit the model on the run's training split and log it with its signature."""
     train_frame = load_frame(run_id, TRAIN_FILE)
@@ -83,17 +93,18 @@ def train_model(run_id: str, flip_labels: bool = False) -> None:
         classifier = model.train(train_frame, seed, flip_labels=flip_labels)
         features = build_features(train_frame)
         mlflow.log_param("flip_labels", flip_labels)
-        mlflow.sklearn.log_model(
+        logged = mlflow.sklearn.log_model(
             classifier,
             name="model",
             signature=infer_signature(features, classifier.predict(features)),
         )
+        mlflow.set_tag(MODEL_URI_TAG, logged.model_uri)
 
 
 def evaluate_model(run_id: str) -> dict[str, float]:
     """Score the run's model on its test split and log the metrics."""
     test_frame = load_frame(run_id, TEST_FILE)
-    classifier = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
+    classifier = mlflow.sklearn.load_model(model_uri(run_id))
     features = build_features(test_frame)
     predictions = classifier.predict(features)
     metrics = {
@@ -117,7 +128,7 @@ def register_model(run_id: str) -> int:
         git_commit=run.data.tags["mpp.git_commit"],
         image_digest=run.data.tags["mpp.image_digest"],
     )
-    version = int(mlflow.register_model(f"runs:/{run_id}/model", MODEL_NAME).version)
+    version = int(mlflow.register_model(run.data.tags[MODEL_URI_TAG], MODEL_NAME).version)
     for key, value in provenance.as_tags().items():
         client.set_model_version_tag(MODEL_NAME, str(version), key, value)
     card = render(

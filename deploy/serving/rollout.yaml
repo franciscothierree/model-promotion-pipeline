@@ -5,7 +5,7 @@ metadata:
   namespace: mpp
   labels: {app: churn-api}
 spec:
-  replicas: 3
+  replicas: 2
   revisionHistoryLimit: 2
   selector:
     matchLabels: {app: churn-api}
@@ -13,10 +13,10 @@ spec:
     canary:
       maxSurge: 1
       maxUnavailable: 0
-      # No service mesh: traffic follows the pod ratio (1 of 3 pods, then 2 of 3).
+      # No service mesh: traffic follows the pod ratio (1 of 2 pods).
       steps:
-        - setWeight: 33
-        - analysis: &canary-analysis
+        - setWeight: 50
+        - analysis:
             templates:
               - templateName: canary-slo
             args:
@@ -24,8 +24,6 @@ spec:
                 valueFrom: {podTemplateHashValue: Latest}
               - name: stable-hash
                 valueFrom: {podTemplateHashValue: Stable}
-        - setWeight: 66
-        - analysis: *canary-analysis
         # After the last step the Rollout promotes the canary to 100%.
   template:
     metadata:

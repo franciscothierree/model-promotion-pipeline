@@ -35,6 +35,8 @@ spec:
       command: [python, -m, mpp.cli]
       env:
         - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+        # The image has no git binary; the commit comes from MPP_GIT_COMMIT.
+        - {name: GIT_PYTHON_REFRESH, value: quiet}
       envFrom:
         - configMapRef: {name: data-source}
         # MPP_GIT_COMMIT and MPP_IMAGE_DIGEST, written by `make platform`.

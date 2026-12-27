@@ -54,7 +54,7 @@ wait_workflow() {
 }
 
 rollout_line() {
-  kubectl -n "$NS" get rollout churn-api -o jsonpath='rollout: phase={.status.phase} step={.status.currentStepIndex}/4 pods-on-new-version={.status.updatedReplicas}/{.spec.replicas}' 2>/dev/null \
+  kubectl -n "$NS" get rollout churn-api -o jsonpath='rollout: phase={.status.phase} step={.status.currentStepIndex}/2 pods-on-new-version={.status.updatedReplicas}/{.spec.replicas}' 2>/dev/null \
     || echo "rollout: not created yet"
 }
 

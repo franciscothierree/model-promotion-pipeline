@@ -20,7 +20,10 @@ spec:
             - server
             - -dir=/data
             - -s3
-            - -volume.max=4
+            # Each collection grows 7 volumes at a time: the default collection
+            # and the "mlflow" bucket need 14 slots. Volumes are files that
+            # grow on write, so unused slots cost nothing.
+            - -volume.max=16
             - -master.volumeSizeLimitMB=64
           env:
             # These two become the S3 admin identity.

@@ -104,7 +104,7 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
 - **Decision record.** The checks are stored as `gate_decision.json` on the run and as the `mpp.gate` tag on the version. A rejected candidate makes the `gate` step exit non-zero, so `deploy` does not run.
 - **Aliases** ([`src/mpp/registry.py`](src/mpp/registry.py)). `candidate` is set at registration. On pass, `promote` moves the old champion to `previous` and the candidate to `champion`. On fail, `reject` drops `candidate` and tags the version `rejected`. `rollback` points `champion` back at `previous` and deletes `previous`.
 - **Deploy** ([`src/mpp/deploy.py`](src/mpp/deploy.py)). The step writes the champion's version number to the Rollout's pod-template annotation `mpp.dev/model-version`; pods receive it as `MODEL_VERSION` and load exactly that version. Changing the annotation starts the canary.
-- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 3 replicas; steps: 1 of 3 pods → analysis → 2 of 3 pods → analysis, then the canary is promoted to 100%.
+- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 2 replicas; steps: 1 of 2 pods → analysis, then the canary is promoted to 100%.
 - **Analysis** ([`deploy/serving/analysis-template.yaml`](deploy/serving/analysis-template.yaml)). Three Prometheus queries, each measured 3 times at 15 s intervals after a 30 s delay; a second failed measurement aborts the rollout.
 
   | Metric | Passes when |
@@ -202,7 +202,7 @@ The workflow has been validated as YAML but had not run on GitHub when this was 
 This shows the platform side of MLOps: pipeline, registry, gates, rollout, rollback. The model is deliberately trivial. I have not operated ML systems in a mission.
 
 - The data is synthetic and seeded ([`src/mpp/data.py`](src/mpp/data.py)); the model is a scaled logistic regression.
-- One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has three.
+- One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has two.
 - PostgreSQL, SeaweedFS, Prometheus and Alertmanager store their data in `emptyDir` volumes. State dies with the pod, and with the cluster.
 - Traffic is split by pod ratio, not by a router (ADR 0004).
 - One level of rollback. A second consecutive rollback raises an error.

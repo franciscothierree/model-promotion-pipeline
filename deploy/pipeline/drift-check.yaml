@@ -19,6 +19,7 @@ spec:
           - --pushgateway=pushgateway:9091
         env:
           - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+          - {name: GIT_PYTHON_REFRESH, value: quiet}
         resources:
           requests: {cpu: 100m, memory: 256Mi}
           limits: {memory: 640Mi}

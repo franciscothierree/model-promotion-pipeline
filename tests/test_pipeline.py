@@ -110,7 +110,7 @@ def test_a_run_can_be_rebuilt_from_its_recorded_parameters() -> None:
         == client.get_run(second).data.tags["mpp.data_hash"]
     )
     coefficients = [
-        mlflow.sklearn.load_model(f"runs:/{run_id}/model").named_steps["classify"].coef_
+        mlflow.sklearn.load_model(pipeline.model_uri(run_id)).named_steps["classify"].coef_
         for run_id in (first, second)
     ]
     np.testing.assert_array_equal(coefficients[0], coefficients[1])
