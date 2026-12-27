@@ -18,7 +18,7 @@ spec:
           image: mpp-serving:dev
           imagePullPolicy: IfNotPresent
           command: [python, -m, mpp.cli, loadgen]
-          args: ["--url=http://churn-api/predict", "--rps=8"]
+          args: ["--url=http://churn-api/predict", "--rps=4"]
           envFrom:
             - configMapRef: {name: data-source}
           resources:

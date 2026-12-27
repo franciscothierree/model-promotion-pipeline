@@ -12,4 +12,5 @@ spec:
     workflowTemplateRef:
       name: train-and-promote
     metadata:
-      generateName: retrain-on-drift-
+      # Argo Workflows evaluates this field as an expression: a quoted string.
+      generateName: '"retrain-on-drift-"'

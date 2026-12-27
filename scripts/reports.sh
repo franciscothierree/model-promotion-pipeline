@@ -12,7 +12,8 @@ for _ in $(seq 1 15); do
   curl -fs http://localhost:15000/health > /dev/null 2>&1 && break
   sleep 1
 done
-MLFLOW_TRACKING_URI=http://localhost:15000 uv run --frozen --all-extras python - <<'PY'
+MLFLOW_TRACKING_URI=http://localhost:15000 MLFLOW_DISABLE_AGENT_HINT=1 \
+  MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR=false uv run --frozen --all-extras python - <<'PY'
 from pathlib import Path
 
 import mlflow

@@ -29,7 +29,7 @@ say "3/3 Result"
 after="$(champion_version)"
 echo "  workflow phase: $phase (expected: Failed)"
 echo "  registry:"; registry_state
-echo "  rollout: $(rollout_line)"
+echo "  $(rollout_line)"
 echo "  serving pods:"; serving_versions
 ok=true
 [ "$phase" = Failed ] || ok=false

@@ -65,7 +65,8 @@ step_logs() {
   pod="$(echo "$pods" | grep -- "-$2-" | head -1 || true)"
   # A single-step workflow has one pod, named after the workflow itself.
   [ -n "$pod" ] || pod="$(echo "$pods" | head -1)"
-  kubectl -n "$NS" logs "$pod" -c main | sed 's/^/    /'
+  # Lines tagged argo=true come from the Argo executor, not from the step.
+  kubectl -n "$NS" logs "$pod" -c main | grep -v 'argo=true' | sed 's/^/    /'
 }
 
 # GET a path on the MLflow REST API, from inside its own pod. The API-server
