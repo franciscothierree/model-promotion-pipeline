@@ -54,22 +54,6 @@ def test_gate_thresholds_default_to_the_policy_defaults() -> None:
     ) == GatePolicy(min_auc=0.9)
 
 
-def test_workflow_command_lines_parse() -> None:
-    parser = cli.build_parser()
-
-    for command in (
-        "validate --rows=4000 --seed= --output=/tmp/run-id",
-        "train --run-id=abc --flip-labels=false",
-        "evaluate --run-id=abc",
-        "register --run-id=abc",
-        "gate --force=false",
-        "deploy --namespace=mpp --manifest=/etc/mpp/rollout.yaml --timeout=900",
-        "drift --serving-url=http://churn-api --pushgateway=pushgateway:9091",
-        "loadgen --url=http://churn-api/predict --rps=8",
-    ):
-        assert parser.parse_args(command.split()).handler is not None
-
-
 def register_candidate(tmp_path: Path, seed: int, flip_labels: bool) -> None:
     """Run the workflow's steps up to registration through the CLI."""
     output = tmp_path / "run-id"

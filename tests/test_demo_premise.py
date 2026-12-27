@@ -15,8 +15,7 @@ from mpp.data import generate
 from mpp.features import build_features
 from mpp.model import ProbabilisticModel
 from mpp.serving.app import DECISION_THRESHOLD
-
-ANALYSIS_THRESHOLD = 0.25
+from tests.manifests import analysis_limit
 
 
 def positive_share(classifier: ProbabilisticModel, traffic: pd.DataFrame) -> float:
@@ -32,5 +31,6 @@ def test_canary_analysis_separates_a_bad_model_from_an_honest_retrain(
     retrained = positive_share(model.train(drifted, seed=2), traffic)
     flipped = positive_share(model.train(drifted, seed=3, flip_labels=True), traffic)
 
-    assert abs(retrained - stale) < ANALYSIS_THRESHOLD
-    assert abs(flipped - retrained) > ANALYSIS_THRESHOLD
+    limit = analysis_limit("prediction-distribution")
+    assert abs(retrained - stale) < limit
+    assert abs(flipped - retrained) > limit
