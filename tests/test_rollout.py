@@ -13,7 +13,7 @@ MANIFEST: dict[str, Any] = {
     "apiVersion": "argoproj.io/v1alpha1",
     "kind": "Rollout",
     "metadata": {"name": "churn-api"},
-    "spec": {"replicas": 3, "template": {"metadata": {"labels": {"app": "churn-api"}}}},
+    "spec": {"replicas": 2, "template": {"metadata": {"labels": {"app": "churn-api"}}}},
 }
 PROGRESSING: dict[str, object] = {
     "phase": "Progressing",
@@ -26,7 +26,7 @@ HEALTHY: dict[str, object] = {
     "phase": "Healthy",
     "stableRS": "abc",
     "currentPodHash": "abc",
-    "updatedReplicas": 3,
+    "updatedReplicas": 2,
 }
 ABORTED: dict[str, object] = {
     **PROGRESSING,
@@ -89,7 +89,7 @@ def test_classify(rollout_status: dict[str, object], expected: rollout.Outcome |
 def test_describe_reports_phase_step_and_updated_replicas() -> None:
     manifest = {**MANIFEST, "status": {**PAUSED, "currentStepIndex": 1, "message": "CanaryPause"}}
 
-    assert rollout.describe(manifest) == "phase=Paused step=1 updated=1/3 message='CanaryPause'"
+    assert rollout.describe(manifest) == "phase=Paused step=1 updated=1/2 message='CanaryPause'"
 
 
 def test_wait_returns_healthy_after_the_canary_steps() -> None:
