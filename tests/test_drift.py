@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pandas as pd
 import pytest
 
@@ -40,3 +42,7 @@ def test_metrics_carry_the_result_and_the_reference_version(baseline: pd.DataFra
     assert registry.get_sample_value("mpp_drift_share") == result.drift_share
     assert registry.get_sample_value("mpp_drifted_columns") == result.drifted_columns
     assert registry.get_sample_value("mpp_drift_reference_model_version") == 4
+    # The alert ignores a result whose timestamp is older than 25 minutes.
+    assert registry.get_sample_value("mpp_drift_last_check_timestamp_seconds") == pytest.approx(
+        time.time(), abs=60
+    )
