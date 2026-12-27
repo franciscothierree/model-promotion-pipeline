@@ -1,0 +1,11 @@
+# Argo Workflows and Argo Rollouts, pinned upstream manifests with memory limits.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/install.yaml
+  - rollouts
+patches:
+  - path: argo-server-patch.yaml
+  - path: workflow-controller-patch.yaml
+  - path: workflow-controller-configmap.yaml

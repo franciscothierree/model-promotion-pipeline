@@ -1,0 +1,10 @@
+# MLflow tracking server and registry, with its PostgreSQL backend and
+# S3-compatible artifact store. Credentials come from the `mpp-credentials`
+# Secret that `make platform` generates at install time.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mpp
+resources:
+  - postgres.yaml
+  - seaweedfs.yaml
+  - mlflow.yaml

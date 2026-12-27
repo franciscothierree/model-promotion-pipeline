@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: churn-api
+  namespace: mpp
+  labels: {app: churn-api}
+spec:
+  replicas: 4
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels: {app: churn-api}
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      # No service mesh: traffic follows the pod ratio (1 of 4 pods = 25%).
+      steps:
+        - setWeight: 25
+        - analysis: &canary-analysis
+            templates:
+              - templateName: canary-slo
+            args:
+              - name: canary-hash
+                valueFrom: {podTemplateHashValue: Latest}
+              - name: stable-hash
+                valueFrom: {podTemplateHashValue: Stable}
+        - setWeight: 50
+        - analysis: *canary-analysis
+        - setWeight: 100
+  template:
+    metadata:
+      labels: {app: churn-api}
+      annotations:
+        # Set by the deploy step. Changing it is what starts a canary.
+        mpp.dev/model-version: "0"
+    spec:
+      containers:
+        - name: api
+          image: mpp-serving:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+            - name: MODEL_VERSION
+              valueFrom:
+                fieldRef: {fieldPath: "metadata.annotations['mpp.dev/model-version']"}
+          ports:
+            - {name: http, containerPort: 8080}
+          # The app only listens once the model is loaded.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {memory: 320Mi}

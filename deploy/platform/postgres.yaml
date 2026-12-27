@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: {app: postgres}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          args: ["-c", "shared_buffers=32MB", "-c", "max_connections=40"]
+          env:
+            - {name: POSTGRES_USER, value: mlflow}
+            - {name: POSTGRES_DB, value: mlflow}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: POSTGRES_PASSWORD}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, mlflow, -d, mlflow]
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+      volumes:
+        # Demo storage: the registry lives as long as the cluster does.
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: {app: postgres}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}

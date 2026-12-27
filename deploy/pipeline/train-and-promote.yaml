@@ -1,0 +1,135 @@
+# validate-data -> train -> evaluate -> register -> gate -> deploy
+#
+# Steps share state through MLflow only (run id, registry aliases). The data
+# regime is read from the `data-source` ConfigMap: the pipeline trains on
+# whatever the data source currently produces.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: train-and-promote
+spec:
+  entrypoint: main
+  serviceAccountName: pipeline
+  # One promotion at a time: two workflows must not race on the registry aliases.
+  synchronization:
+    mutexes:
+      - name: promotion
+  arguments:
+    parameters:
+      - name: seed
+        description: Data seed; empty picks one and records it on the run.
+        value: ""
+      - name: rows
+        value: "4000"
+      - name: flip-labels
+        description: Train on inverted labels (rollback demonstration only).
+        value: "false"
+      - name: force-promote
+        description: Promote even if the gate fails (rollback demonstration only).
+        value: "false"
+  templateDefaults:
+    container:
+      image: mpp-pipeline:dev
+      imagePullPolicy: IfNotPresent
+      env:
+        - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+      envFrom:
+        - configMapRef: {name: data-source}
+        # MPP_GIT_COMMIT and MPP_IMAGE_DIGEST, written by `make platform`.
+        - configMapRef: {name: build-info}
+      resources:
+        requests: {cpu: 100m, memory: 256Mi}
+        limits: {memory: 640Mi}
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: validate-data
+            template: validate-data
+          - name: train
+            template: train
+            depends: validate-data
+            arguments:
+              parameters:
+                - {name: run-id, value: "{{tasks.validate-data.outputs.parameters.run-id}}"}
+          - name: evaluate
+            template: evaluate
+            depends: train
+            arguments:
+              parameters:
+                - {name: run-id, value: "{{tasks.validate-data.outputs.parameters.run-id}}"}
+          - name: register
+            template: register
+            depends: evaluate
+            arguments:
+              parameters:
+                - {name: run-id, value: "{{tasks.validate-data.outputs.parameters.run-id}}"}
+          - name: gate
+            template: gate
+            depends: register
+          - name: deploy
+            template: deploy
+            depends: gate
+
+    - name: validate-data
+      outputs:
+        parameters:
+          - name: run-id
+            valueFrom: {path: /tmp/run-id}
+      container:
+        args:
+          - validate
+          - --rows={{workflow.parameters.rows}}
+          - --seed={{workflow.parameters.seed}}
+          - --output=/tmp/run-id
+
+    - name: train
+      inputs:
+        parameters:
+          - name: run-id
+      container:
+        args:
+          - train
+          - --run-id={{inputs.parameters.run-id}}
+          - --flip-labels={{workflow.parameters.flip-labels}}
+
+    - name: evaluate
+      inputs:
+        parameters:
+          - name: run-id
+      container:
+        args:
+          - evaluate
+          - --run-id={{inputs.parameters.run-id}}
+
+    - name: register
+      inputs:
+        parameters:
+          - name: run-id
+      container:
+        args:
+          - register
+          - --run-id={{inputs.parameters.run-id}}
+
+    # Exits non-zero when the candidate is rejected, which stops the workflow
+    # before `deploy`.
+    - name: gate
+      container:
+        args:
+          - gate
+          - --force={{workflow.parameters.force-promote}}
+
+    # Starts the canary and waits for the verdict. If the analysis aborts the
+    # rollout, it restores the previous champion in the registry and exits non-zero.
+    - name: deploy
+      volumes:
+        - name: rollout-manifest
+          configMap: {name: churn-api-rollout}
+      container:
+        args:
+          - deploy
+          - --namespace=mpp
+          - --manifest=/etc/mpp/rollout.yaml
+          - --timeout=900
+        volumeMounts:
+          - {name: rollout-manifest, mountPath: /etc/mpp}

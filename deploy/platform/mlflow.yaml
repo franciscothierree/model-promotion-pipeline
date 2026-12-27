@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow
+  labels: {app: mlflow}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: mlflow}
+  template:
+    metadata:
+      labels: {app: mlflow}
+    spec:
+      initContainers:
+        - name: create-bucket
+          image: mpp-pipeline:dev
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import os, boto3
+              s3 = boto3.client("s3", endpoint_url=os.environ["MLFLOW_S3_ENDPOINT_URL"])
+              if "mlflow" not in [b["Name"] for b in s3.list_buckets()["Buckets"]]:
+                  s3.create_bucket(Bucket="mlflow")
+          env:
+            - {name: MLFLOW_S3_ENDPOINT_URL, value: "http://seaweedfs:8333"}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: AWS_ACCESS_KEY_ID}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: AWS_SECRET_ACCESS_KEY}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 192Mi}
+      containers:
+        - name: mlflow
+          image: mpp-pipeline:dev
+          imagePullPolicy: IfNotPresent
+          command: [mlflow, server]
+          args:
+            - --host=0.0.0.0
+            - --port=5000
+            - --workers=1
+            - --backend-store-uri=postgresql://mlflow:$(POSTGRES_PASSWORD)@postgres:5432/mlflow
+            - --artifacts-destination=s3://mlflow
+            - --serve-artifacts
+            - --allowed-hosts=mlflow:5000,mlflow.mpp:5000,mlflow.mpp.svc:5000,mlflow.mpp.svc.cluster.local:5000,localhost:*,127.0.0.1:*
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: POSTGRES_PASSWORD}
+            # The job executor (GenAI evaluation workers) alone takes ~1 GiB; see ADR 0002.
+            - {name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION, value: "false"}
+            - {name: MLFLOW_S3_ENDPOINT_URL, value: "http://seaweedfs:8333"}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: AWS_ACCESS_KEY_ID}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: mpp-credentials, key: AWS_SECRET_ACCESS_KEY}
+          ports:
+            - {name: http, containerPort: 5000}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 320Mi}
+            limits: {memory: 640Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow
+spec:
+  selector: {app: mlflow}
+  ports:
+    - {name: http, port: 5000, targetPort: http}

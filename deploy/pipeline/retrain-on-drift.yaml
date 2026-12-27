@@ -1,0 +1,15 @@
+# Alertmanager posts the InputDriftDetected alert to
+# /api/v1/events/mpp/drift on the Argo Server; this binding turns a firing
+# alert into a run of the training workflow.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowEventBinding
+metadata:
+  name: retrain-on-drift
+spec:
+  event:
+    selector: discriminator == "drift" && payload.status == "firing"
+  submit:
+    workflowTemplateRef:
+      name: train-and-promote
+    metadata:
+      generateName: retrain-on-drift-

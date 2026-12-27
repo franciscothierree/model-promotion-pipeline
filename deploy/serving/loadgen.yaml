@@ -1,0 +1,26 @@
+# Stand-in for production traffic. It reads the current data regime from the
+# `data-source` ConfigMap; `make demo` flips that to inject drift.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  labels: {app: loadgen}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: loadgen}
+  template:
+    metadata:
+      labels: {app: loadgen}
+    spec:
+      containers:
+        - name: loadgen
+          image: mpp-serving:dev
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, mpp.cli, loadgen]
+          args: ["--url=http://churn-api/predict", "--rps=8"]
+          envFrom:
+            - configMapRef: {name: data-source}
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {memory: 192Mi}

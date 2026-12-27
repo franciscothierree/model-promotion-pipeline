@@ -1,0 +1,14 @@
+groups:
+  - name: model-quality
+    rules:
+      # Fires when the drift job reports that at least half of the input
+      # columns no longer look like the champion's training data.
+      # Alertmanager turns it into a retraining workflow.
+      - alert: InputDriftDetected
+        expr: mpp_drift_share >= 0.5
+        labels:
+          severity: retrain
+        annotations:
+          summary: >-
+            {{ $value | humanizePercentage }} of input columns drifted from the
+            training data of the current champion.

@@ -1,0 +1,37 @@
+# Compares recent live inputs with the champion's training data (Evidently),
+# stores the HTML report in MLflow and pushes `mpp_drift_share` to Prometheus.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: drift-check
+spec:
+  entrypoint: drift-check
+  serviceAccountName: pipeline
+  templates:
+    - name: drift-check
+      container:
+        image: mpp-pipeline:dev
+        imagePullPolicy: IfNotPresent
+        args:
+          - drift
+          - --serving-url=http://churn-api
+          - --pushgateway=pushgateway:9091
+        env:
+          - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {memory: 640Mi}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: drift-check
+spec:
+  schedules:
+    - "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  workflowSpec:
+    workflowTemplateRef:
+      name: drift-check

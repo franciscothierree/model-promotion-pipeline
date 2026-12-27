@@ -1,0 +1,15 @@
+# Inference service. The Rollout itself is not applied here: the pipeline's
+# deploy step creates it at the champion's version, from the manifest in the
+# `churn-api-rollout` ConfigMap, and later only patches the version annotation.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mpp
+resources:
+  - service.yaml
+  - analysis-template.yaml
+  - loadgen.yaml
+configMapGenerator:
+  - name: churn-api-rollout
+    files: [rollout.yaml]
+generatorOptions:
+  disableNameSuffixHash: true

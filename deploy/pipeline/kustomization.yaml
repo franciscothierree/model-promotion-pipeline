@@ -1,0 +1,9 @@
+# Training/promotion workflow, drift check, and the alert-to-retraining binding.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mpp
+resources:
+  - rbac.yaml
+  - train-and-promote.yaml
+  - drift-check.yaml
+  - retrain-on-drift.yaml

@@ -1,0 +1,62 @@
+# Canary SLOs, evaluated on live Prometheus data for the canary pods only.
+# Each metric is measured 3 times, 15 s apart; two failed measurements abort
+# the rollout. A canary that receives no traffic fails: no evidence, no promotion.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-slo
+spec:
+  args:
+    - name: canary-hash
+    - name: stable-hash
+  metrics:
+    - name: error-rate
+      initialDelay: 30s
+      interval: 15s
+      count: 3
+      failureLimit: 1
+      successCondition: len(result) > 0 && result[0] <= 0.05
+      provider:
+        prometheus:
+          address: http://prometheus.mpp:9090
+          query: |
+            (
+              sum(rate(mpp_http_requests_total{rollouts_pod_template_hash="{{args.canary-hash}}",code=~"5.."}[1m]))
+              or vector(0)
+            )
+            /
+            sum(rate(mpp_http_requests_total{rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
+
+    - name: latency-p95
+      initialDelay: 30s
+      interval: 15s
+      count: 3
+      failureLimit: 1
+      successCondition: len(result) > 0 && result[0] <= 0.25
+      provider:
+        prometheus:
+          address: http://prometheus.mpp:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (
+              rate(mpp_http_request_duration_seconds_bucket{rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])
+            ))
+
+    # Prediction distribution: the canary's share of positive predictions must
+    # stay within 25 points of the stable version's on the same live traffic.
+    - name: prediction-distribution
+      initialDelay: 30s
+      interval: 15s
+      count: 3
+      failureLimit: 1
+      successCondition: len(result) > 0 && result[0] <= 0.25
+      provider:
+        prometheus:
+          address: http://prometheus.mpp:9090
+          query: |
+            abs(
+              sum(rate(mpp_predictions_total{rollouts_pod_template_hash="{{args.canary-hash}}",prediction="1"}[1m]))
+              / sum(rate(mpp_predictions_total{rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
+              -
+              sum(rate(mpp_predictions_total{rollouts_pod_template_hash="{{args.stable-hash}}",prediction="1"}[1m]))
+              / sum(rate(mpp_predictions_total{rollouts_pod_template_hash="{{args.stable-hash}}"}[1m]))
+            )
