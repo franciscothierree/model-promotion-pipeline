@@ -282,7 +282,7 @@ Tools used for the recorded run:
 1. `test`: `make test`, then `make test-rules manifests`.
 2. `smoke` (after `test`, with `CLUSTER_PROVIDER=kind`): `make smoke` builds the images, creates a kind cluster, installs the platform, trains and deploys v1, and calls `/predict`. On failure it prints pods, workflows, rollouts, analysis runs and recent events.
 
-**The workflow has never run on GitHub.** The file parses as YAML and the action tags it names exist (`git ls-remote`). What its `smoke` job runs, `CLUSTER_PROVIDER=kind make smoke`, passed on the machine described under "Quick start" (kind v0.33.0).
+**Both jobs pass on GitHub** since commit `096195b`. The first run failed in the `smoke` job: on the amd64 runner the workflow pod's init container was OOM-killed at the executor's 128Mi memory limit, which had been enough on the local arm64 node; the limit is now 256Mi. One earlier attempt also failed on a 503 from `raw.githubusercontent.com` while kustomize fetched the Argo CRDs: the install depends on those remote manifests being reachable.
 
 ## Scope and limits
 
@@ -321,7 +321,7 @@ Security (local demo configuration):
 
 Not verified:
 
-- The CI workflow has never run on GitHub (see above).
+- `make demo` and `make demo-bad-model` have not been rerun since the executor memory limit went from 128Mi to 256Mi (`096195b`); the request is unchanged.
 - The recorded runs in `docs/` were made at commit `3c78feb` (the `mpp.git_commit` tag in the output), from a deleted cluster and a cleared build cache. Commits after it change documentation, comments and one test fixture. Neither run exercises the path where the deploy step's first read of the Rollout fails and the registry is rolled back; that path is unit-tested only.
 - On kind, only `make smoke` was run, not the full demo.
 - The duration of a successful canary analysis is about 60 s by the template (30 s delay, 3 measurements 15 s apart). It was observed once at 2 min 21 s, in an earlier run at commit `d87741c`, and at 60 s in the recorded run (AnalysisRun started 20:04:19, last measurement 20:05:19). The cause of the longer one was not investigated. The failed analysis in `make demo-bad-model` aborted after 45 s (20:08:38 to 20:09:23), as configured.
