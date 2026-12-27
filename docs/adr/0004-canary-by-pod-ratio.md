@@ -16,9 +16,11 @@ for one (ADR 0002).
 
 ## Decision
 
-No traffic router. The `churn-api` Rollout runs 4 replicas behind a single
-Service, with `setWeight: 25`, `setWeight: 50`, then 100. At 25% one pod of
-four runs the new version; at 50%, two.
+No traffic router. The `churn-api` Rollout runs 3 replicas behind a single
+Service, with `setWeight: 33`, `setWeight: 66`, then 100. At the first step one
+pod of three runs the new version; at the second, two. Three replicas is the
+smallest count that gives two canary steps; a fourth pod costs about 150 MiB
+the node does not have to spare (ADR 0002).
 
 The analysis must still judge the canary alone. Argo Rollouts puts the
 `rollouts-pod-template-hash` label on every pod. Prometheus copies it onto the
@@ -29,7 +31,7 @@ hashes to the `AnalysisTemplate` as `canary-hash` and `stable-hash`
 
 ## Consequences
 
-- Weights are coarse: multiples of 25% with 4 replicas. A 5% canary would need
+- Weights are coarse: thirds with 3 replicas. A 5% canary would need
   20 replicas.
 - The split is a pod ratio, so the actual request share depends on how the
   Service spreads connections. It is approximate, not enforced.

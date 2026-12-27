@@ -45,8 +45,8 @@ for component in platform monitoring pipeline serving; do
 done
 
 say "Waiting for the platform to be ready"
-kubectl -n argo rollout status deploy/workflow-controller deploy/argo-server --timeout=300s
-kubectl -n argo-rollouts rollout status deploy/argo-rollouts --timeout=300s
+kubectl -n argo rollout status deploy/workflow-controller deploy/argo-server --timeout=600s
+kubectl -n argo-rollouts rollout status deploy/argo-rollouts --timeout=600s
 for deployment in postgres seaweedfs mlflow prometheus alertmanager pushgateway grafana; do
-  kubectl -n "$NS" rollout status "deploy/$deployment" --timeout=420s
+  kubectl -n "$NS" rollout status "deploy/$deployment" --timeout=600s
 done

@@ -29,7 +29,7 @@ metadata:
   name: drift-check
 spec:
   schedules:
-    - "*/5 * * * *"
+    - "*/10 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 2

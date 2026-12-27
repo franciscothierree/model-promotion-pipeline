@@ -12,12 +12,12 @@ workloads). The node has no memory to spare (ADR 0002).
 
 Use what is already running:
 
-1. The `drift-check` workflow (a `CronWorkflow`, every 5 minutes) compares
+1. The `drift-check` workflow (a `CronWorkflow`, every 10 minutes) compares
    recent live inputs with the champion's training data using Evidently and
    pushes `mpp_drift_share` to the Pushgateway. A batch job cannot be
    scraped, hence the push.
 2. Prometheus evaluates `InputDriftDetected`: `mpp_drift_share >= 0.5`, and
-   the result is less than 15 minutes old (the Pushgateway never expires a
+   the result is less than 25 minutes old (the Pushgateway never expires a
    value, so the rule checks `mpp_drift_last_check_timestamp_seconds`).
 3. Alertmanager posts the alert to the Argo Server's built-in event endpoint,
    `/api/v1/events/mpp/drift`, authenticating with its own service-account

@@ -104,7 +104,7 @@ The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig i
 - **Decision record.** The checks are stored as `gate_decision.json` on the run and as the `mpp.gate` tag on the version. A rejected candidate makes the `gate` step exit non-zero, so `deploy` does not run.
 - **Aliases** ([`src/mpp/registry.py`](src/mpp/registry.py)). `candidate` is set at registration. On pass, `promote` moves the old champion to `previous` and the candidate to `champion`. On fail, `reject` drops `candidate` and tags the version `rejected`. `rollback` points `champion` back at `previous` and deletes `previous`.
 - **Deploy** ([`src/mpp/deploy.py`](src/mpp/deploy.py)). The step writes the champion's version number to the Rollout's pod-template annotation `mpp.dev/model-version`; pods receive it as `MODEL_VERSION` and load exactly that version. Changing the annotation starts the canary.
-- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 4 replicas; steps: 25% → analysis → 50% → analysis, then the canary is promoted to 100%.
+- **Canary** ([`deploy/serving/rollout.yaml`](deploy/serving/rollout.yaml)). 3 replicas; steps: 1 of 3 pods → analysis → 2 of 3 pods → analysis, then the canary is promoted to 100%.
 - **Analysis** ([`deploy/serving/analysis-template.yaml`](deploy/serving/analysis-template.yaml)). Three Prometheus queries, each measured 3 times at 15 s intervals after a 30 s delay; a second failed measurement aborts the rollout.
 
   | Metric | Passes when |
@@ -162,7 +162,7 @@ Skew:
 | Input drift | Drift share >= 0.5 on drifted traffic, 0 on same-regime traffic | `tests/test_drift.py::test_drifted_traffic_is_detected`, `tests/test_drift.py::test_same_regime_shows_no_drift` |
 | Drift after retraining | Share returns to 0 against the new training data | `tests/test_drift.py::test_retraining_on_drifted_data_clears_the_signal` |
 | Too few live records | Drift check raises; the job logs a skip | `tests/test_drift.py::test_too_few_live_records_is_an_error` |
-| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 15 minutes | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
+| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 25 minutes | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
 | Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`, `scripts/check-image-skew.sh` |
 | Second consecutive rollback | `RegistryStateError` | `tests/test_registry.py::test_rollback_cannot_be_applied_twice` |
 
@@ -202,7 +202,7 @@ The workflow has been validated as YAML but had not run on GitHub when this was 
 This shows the platform side of MLOps: pipeline, registry, gates, rollout, rollback. The model is deliberately trivial. I have not operated ML systems in a mission.
 
 - The data is synthetic and seeded ([`src/mpp/data.py`](src/mpp/data.py)); the model is a scaled logistic regression.
-- One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has four.
+- One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has three.
 - PostgreSQL, SeaweedFS, Prometheus and Alertmanager store their data in `emptyDir` volumes. State dies with the pod, and with the cluster.
 - Traffic is split by pod ratio, not by a router (ADR 0004).
 - One level of rollback. A second consecutive rollback raises an error.

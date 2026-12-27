@@ -3,13 +3,13 @@ rule_files:
   - ../config/rules.yml
 evaluation_interval: 5s
 tests:
-  # A result that is never refreshed stops alerting after 15 minutes.
+  # A result that is never refreshed stops alerting after 25 minutes.
   - interval: 1m
     input_series:
       - series: mpp_drift_share{job="drift-check"}
-        values: "0.8x30"
+        values: "0.8x40"
       - series: mpp_drift_last_check_timestamp_seconds{job="drift-check"}
-        values: "0x30"
+        values: "0x40"
     alert_rule_test:
       - eval_time: 10m
         alertname: InputDriftDetected
@@ -19,7 +19,7 @@ tests:
               summary: >-
                 80% of input columns drifted from the training data of the
                 current champion.
-      - eval_time: 16m
+      - eval_time: 26m
         alertname: InputDriftDetected
         exp_alerts: []
   - interval: 5s

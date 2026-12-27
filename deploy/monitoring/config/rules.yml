@@ -6,11 +6,11 @@ groups:
       # Alertmanager turns it into a retraining workflow.
       - alert: InputDriftDetected
         # The Pushgateway keeps the last pushed value for ever, so a result
-        # older than 15 minutes (three missed checks) is ignored.
+        # older than 25 minutes (two missed checks) is ignored.
         expr: >-
           mpp_drift_share >= 0.5
           and on (job)
-          (time() - mpp_drift_last_check_timestamp_seconds) < 900
+          (time() - mpp_drift_last_check_timestamp_seconds) < 1500
         labels:
           severity: retrain
         annotations:
