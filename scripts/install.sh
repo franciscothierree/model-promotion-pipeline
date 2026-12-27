@@ -14,7 +14,7 @@ say "Installing Argo Workflows and Argo Rollouts"
 # Server-side apply: the Argo CRDs are too large for client-side annotations.
 kubectl apply --server-side --force-conflicts -k deploy/argo > /dev/null
 kubectl wait --for=condition=Established crd/workflows.argoproj.io crd/rollouts.argoproj.io \
-  crd/analysistemplates.argoproj.io crd/workfloweventbindings.argoproj.io --timeout=60s
+  crd/analysistemplates.argoproj.io crd/workfloweventbindings.argoproj.io --timeout=180s
 
 say "Creating namespace, credentials and build metadata"
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - > /dev/null

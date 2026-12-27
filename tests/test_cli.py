@@ -46,9 +46,12 @@ def test_invalid_regime_in_the_environment_is_refused(
 
 
 def test_gate_thresholds_default_to_the_policy_defaults() -> None:
-    args = cli.build_parser().parse_args(["gate"])
+    parser = cli.build_parser()
 
-    assert GatePolicy(args.min_auc, args.min_improvement, args.max_p95_latency_ms) == GatePolicy()
+    assert GatePolicy(**cli.gate_overrides(parser.parse_args(["gate"]))) == GatePolicy()
+    assert GatePolicy(
+        **cli.gate_overrides(parser.parse_args(["gate", "--min-auc=0.9"]))
+    ) == GatePolicy(min_auc=0.9)
 
 
 def test_workflow_command_lines_parse() -> None:

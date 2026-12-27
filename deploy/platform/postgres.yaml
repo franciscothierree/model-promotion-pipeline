@@ -25,9 +25,9 @@ spec:
           ports:
             - {name: postgres, containerPort: 5432}
           readinessProbe:
-            exec:
-              command: [pg_isready, -U, mlflow, -d, mlflow]
-            periodSeconds: 3
+            # TCP check: an exec probe forks a process in the node every period.
+            tcpSocket: {port: postgres}
+            periodSeconds: 10
           resources:
             requests: {cpu: 20m, memory: 64Mi}
             limits: {memory: 192Mi}

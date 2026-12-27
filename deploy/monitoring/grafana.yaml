@@ -28,7 +28,7 @@ spec:
             - {name: http, containerPort: 3000}
           readinessProbe:
             httpGet: {path: /api/health, port: http}
-            periodSeconds: 5
+            periodSeconds: 10
           resources:
             requests: {cpu: 30m, memory: 96Mi}
             limits: {memory: 256Mi}

@@ -1,0 +1,20 @@
+# Argo Workflows release manifest without its CRDs. The "full" CRDs it ships
+# carry several megabytes of OpenAPI schema that the API server keeps in
+# memory (1.6 GiB RSS measured for k3s with them installed); the parent
+# kustomization adds the upstream "minimal" CRDs instead. See ADR 0002.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/install.yaml
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: any
+  - path: argo-server-patch.yaml
+  - path: workflow-controller-patch.yaml
+  - path: workflow-controller-configmap.yaml

@@ -7,7 +7,7 @@ action="${1:-}"
 cluster="${CLUSTER:-mpp}"
 provider="${CLUSTER_PROVIDER:-k3d}"
 kubeconfig="${KUBECONFIG:?KUBECONFIG must point to the project kubeconfig}"
-K3S_IMAGE="rancher/k3s:v1.35.5-k3s1"
+K3S_IMAGE="rancher/k3s:v1.37.4-k3s1"
 
 case "$provider" in
   k3d|kind) ;;
@@ -28,10 +28,12 @@ create() {
   if exists; then
     echo "cluster $cluster already exists ($provider)"
   elif [ "$provider" = k3d ]; then
-    # No load balancer, ingress or service LB: nothing in the demo uses them.
+    # Everything the demo does not use is switched off to save memory (ADR 0002).
     k3d cluster create "$cluster" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb \
-      --k3s-arg "--disable=traefik@server:0" \
-      --k3s-arg "--disable=servicelb@server:0" \
+      --k3s-arg "--disable=traefik,servicelb,local-storage,metrics-server@server:0" \
+      --k3s-arg "--disable-helm-controller@server:0" \
+      --k3s-arg "--disable-network-policy@server:0" \
+      --k3s-arg "--disable-cloud-controller@server:0" \
       --kubeconfig-update-default=false --wait --timeout 180s
   else
     kind create cluster --name "$cluster" --kubeconfig "$kubeconfig" --wait 180s

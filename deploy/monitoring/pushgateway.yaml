@@ -18,7 +18,7 @@ spec:
             - {name: http, containerPort: 9091}
           readinessProbe:
             httpGet: {path: /-/ready, port: http}
-            periodSeconds: 3
+            periodSeconds: 10
           resources:
             requests: {cpu: 10m, memory: 24Mi}
             limits: {memory: 64Mi}

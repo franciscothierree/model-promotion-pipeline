@@ -68,8 +68,17 @@ step_logs() {
   kubectl -n "$NS" logs "$pod" -c main | sed 's/^/    /'
 }
 
+# GET a path on the MLflow REST API, from inside its own pod. The API-server
+# proxy is not used here: MLflow checks the Host header against an allow-list.
+mlflow_get() { # path
+  kubectl -n "$NS" exec deploy/mlflow -c mlflow -- python -c '
+import sys, urllib.request
+sys.stdout.write(urllib.request.urlopen("http://localhost:5000" + sys.argv[1]).read().decode())
+' "$1"
+}
+
 registry_state() {
-  svc_get mlflow:5000 "/api/2.0/mlflow/registered-models/get?name=$MODEL" | python3 -c '
+  mlflow_get "/api/2.0/mlflow/registered-models/get?name=$MODEL" | python3 -c '
 import json, sys
 model = json.load(sys.stdin)["registered_model"]
 aliases = {a["alias"]: a["version"] for a in model.get("aliases", [])}
@@ -79,12 +88,12 @@ for alias in ("champion", "previous", "candidate"):
 }
 
 champion_version() {
-  svc_get mlflow:5000 "/api/2.0/mlflow/registered-models/alias?name=$MODEL&alias=champion" \
+  mlflow_get "/api/2.0/mlflow/registered-models/alias?name=$MODEL&alias=champion" \
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["model_version"]["version"])'
 }
 
 version_tags() { # version
-  svc_get mlflow:5000 "/api/2.0/mlflow/model-versions/get?name=$MODEL&version=$1" | python3 -c '
+  mlflow_get "/api/2.0/mlflow/model-versions/get?name=$MODEL&version=$1" | python3 -c '
 import json, sys
 tags = {t["key"]: t["value"] for t in json.load(sys.stdin)["model_version"].get("tags", [])}
 for key in sorted(tags):

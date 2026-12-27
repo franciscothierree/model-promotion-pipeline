@@ -3,9 +3,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespaces.yaml
-  - https://github.com/argoproj/argo-workflows/releases/download/v4.1.8/install.yaml
+  - workflows
   - rollouts
-patches:
-  - path: argo-server-patch.yaml
-  - path: workflow-controller-patch.yaml
-  - path: workflow-controller-configmap.yaml
+  # Upstream "minimal" CRDs for Argo Workflows v4.1.8 (see workflows/kustomization.yaml).
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_clusterworkflowtemplates.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_cronworkflows.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workflowartifactgctasks.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workfloweventbindings.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workflows.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workflowtaskresults.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workflowtasksets.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-workflows/v4.1.8/manifests/base/crds/minimal/argoproj.io_workflowtemplates.yaml

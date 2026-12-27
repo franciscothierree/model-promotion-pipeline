@@ -11,7 +11,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mpp.data import REGIMES
-from mpp.gate import GatePolicy
 
 log = logging.getLogger("mpp")
 REGIME_ENV = "MPP_DATA_REGIME"
@@ -70,14 +69,20 @@ def _register(args: argparse.Namespace) -> int:
     return 0
 
 
+def gate_overrides(args: argparse.Namespace) -> dict[str, float]:
+    """Gate thresholds given on the command line; the rest keep the policy defaults."""
+    return {
+        name: value
+        for name in ("min_auc", "min_improvement", "max_p95_latency_ms")
+        if (value := getattr(args, name)) is not None
+    }
+
+
 def _gate(args: argparse.Namespace) -> int:
     from mpp import pipeline  # noqa: PLC0415
+    from mpp.gate import GatePolicy  # noqa: PLC0415
 
-    policy = GatePolicy(
-        min_auc=args.min_auc,
-        min_improvement=args.min_improvement,
-        max_p95_latency_ms=args.max_p95_latency_ms,
-    )
+    policy = GatePolicy(**gate_overrides(args))
     outcome = pipeline.run_gate(args.regime, policy, force=args.force)
     for check in outcome.decision.checks:
         log.info("%-15s %s  %s", check.name, "PASS" if check.passed else "FAIL", check.detail)
@@ -120,7 +125,6 @@ def build_parser() -> argparse.ArgumentParser:
     default_regime = os.environ.get(REGIME_ENV, "baseline")
     if default_regime not in REGIMES:
         parser.error(f"{REGIME_ENV} must be one of {', '.join(REGIMES)}, got {default_regime!r}")
-    policy = GatePolicy()
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate = commands.add_parser("validate", help="generate and validate the dataset")
@@ -145,9 +149,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     gate = commands.add_parser("gate", help="promote the candidate if it passes the gate")
     gate.add_argument("--regime", choices=REGIMES, default=default_regime)
-    gate.add_argument("--min-auc", type=float, default=policy.min_auc)
-    gate.add_argument("--min-improvement", type=float, default=policy.min_improvement)
-    gate.add_argument("--max-p95-latency-ms", type=float, default=policy.max_p95_latency_ms)
+    gate.add_argument("--min-auc", type=float, default=None)
+    gate.add_argument("--min-improvement", type=float, default=None)
+    gate.add_argument("--max-p95-latency-ms", type=float, default=None)
     gate.add_argument("--force", type=_flag, default=False)
     gate.set_defaults(handler=_gate)
 
