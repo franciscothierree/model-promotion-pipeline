@@ -1162,6 +1162,7 @@ serving = [
     { name = "httpx" },
     { name = "mlflow-skinny" },
     { name = "prometheus-client" },
+    { name = "skops" },
     { name = "uvicorn" },
 ]
 
@@ -1190,6 +1191,7 @@ requires-dist = [
     { name = "psycopg2-binary", marker = "extra == 'server'", specifier = ">=2.9" },
     { name = "pyyaml", marker = "extra == 'pipeline'", specifier = ">=6.0" },
     { name = "scikit-learn", specifier = ">=1.6" },
+    { name = "skops", marker = "extra == 'serving'", specifier = ">=0.13" },
     { name = "uvicorn", marker = "extra == 'serving'", specifier = ">=0.34" },
 ]
 provides-extras = ["serving", "pipeline", "server"]
