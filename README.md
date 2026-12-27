@@ -292,6 +292,7 @@ Scope:
 - The data is synthetic and seeded ([`src/mpp/data.py`](src/mpp/data.py)); the model is a scaled logistic regression. The gate gets labelled data by generating it; a real system has to wait for labels.
 - One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has two.
 - PostgreSQL, SeaweedFS, Prometheus and Alertmanager store their data in `emptyDir` volumes. State dies with the pod, and with the cluster.
+- The recorded image "digest" is the local Docker image ID of the pipeline image (which is built on top of the serving image). Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
 - No GPU, no feature store, no multi-model serving.
 
 Promotion and rollback:
@@ -312,8 +313,7 @@ Security (local demo configuration):
 
 - Argo Server runs with `--auth-mode=server` over plain HTTP and Grafana grants anonymous Admin. A request without a token is served with the Argo Server's service account, so the event endpoint that starts retraining is open to anything inside the cluster, as are the Pushgateway, MLflow, Prometheus and the API's `GET /recent` (raw recent inputs).
 - No NetworkPolicy (k3s runs with its network policy controller disabled), and no `securityContext` on the workloads defined here; both images run as UID 10001.
-- Prometheus's ClusterRole can read pods in every namespace although it only scrapes `mpp`.
-- The recorded image "digest" is the local Docker image ID of the pipeline image (which is built on top of the serving image). Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
+- Prometheus's ClusterRole can read pods in every namespace although its pod discovery is limited to `mpp`.
 
 Not verified:
 
