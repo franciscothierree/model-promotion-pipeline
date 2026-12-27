@@ -35,13 +35,22 @@ def roll_out(
     """Deploy the champion; if that fails, restore the Rollout and the registry.
 
     Returns ``True`` when the champion serves all traffic. An error raised
-    while deploying triggers the same restore and is then re-raised.
+    while deploying triggers the same restore and is then re-raised; if the
+    Rollout cannot even be read, only the registry is rolled back.
     """
     champion = store.get_alias(registry.CHAMPION)
     if champion is None:
         raise registry.RegistryStateError("no champion to deploy")
     name = manifest["metadata"]["name"]
-    live = api.get(name)
+    try:
+        live = api.get(name)
+    except Exception:
+        # Nothing was patched, so only the promotion has to be undone.
+        log.exception("could not read the Rollout before deploying v%d", champion)
+        if store.get_alias(registry.PREVIOUS) is not None:
+            restored = registry.rollback(store, "deploy step error").champion
+            log.warning("registry rolled back: champion alias is v%d again", restored)
+        raise
     serving = None if live is None else rollout.deployed_version(live)
     wait = functools.partial(
         rollout.wait,

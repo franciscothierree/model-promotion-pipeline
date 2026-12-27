@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import httpx
 import pytest
@@ -122,6 +123,25 @@ def test_error_while_waiting_still_rolls_back(store: InMemoryAliasStore) -> None
     assert store.aliases == {"champion": 1}
     assert store.tags[2]["mpp.rollback_reason"] == "deploy step error"
     assert deployed(api) == 1
+
+
+class UnreachableApi(FakeRolloutApi):
+    """An API server that answers nothing, from the first call on."""
+
+    def get(self, name: str) -> dict[str, Any] | None:
+        raise httpx.ConnectError("connection refused")
+
+
+def test_error_before_the_rollout_is_read_undoes_the_promotion(store: InMemoryAliasStore) -> None:
+    api = UnreachableApi()
+
+    with pytest.raises(httpx.ConnectError):
+        roll_out(api, promoted(store, 1, 2))
+
+    assert store.aliases == {"champion": 1}
+    assert store.tags[2][registry.STATUS_TAG] == "rolled_back"
+    assert api.created == []
+    assert api.patches == []
 
 
 def test_deploy_without_champion_is_an_error(store: InMemoryAliasStore) -> None:
