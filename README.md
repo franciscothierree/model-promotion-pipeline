@@ -1,6 +1,17 @@
 # model-promotion-pipeline
 
-A local MLOps platform on a single-node Kubernetes cluster: it trains a model, registers it in MLflow, promotes it only if it beats the current one, and serves it through an Argo Rollouts canary analysed against Prometheus. A failed canary is rolled back automatically, and an Evidently drift check fires an alert that starts retraining.
+A model is only allowed into production if it beats the one already there, and it is taken out again, without a person, if live metrics say it was a mistake. This repository is that promotion path, built end to end on a single-node Kubernetes cluster that fits in a 3.8 GiB Docker VM: train, evaluate, gate, register, canary, analyse, roll back, detect drift, retrain.
+
+`make demo` runs the whole story in about 15 minutes; `make demo-bad-model` forces a bad model past the gate and shows the canary analysis sending it back. The output of both, from a real run, is in [`docs/`](docs/).
+
+## What it demonstrates
+
+- **A promotion gate as code.** Four checks decide whether a candidate replaces the champion; the decision is stored with the model ([`src/mpp/gate.py`](src/mpp/gate.py)).
+- **Registry aliases as a state machine.** `candidate`, `champion` and `previous` in the MLflow registry, with tested transitions and one level of rollback ([`src/mpp/registry.py`](src/mpp/registry.py)).
+- **Canary with automatic rollback.** An Argo Rollouts canary judged by three Prometheus queries on the canary pods alone; a failed analysis puts the Rollout and the registry back ([`deploy/serving/`](deploy/serving), [`src/mpp/deploy.py`](src/mpp/deploy.py)).
+- **Drift that starts retraining.** An Evidently check pushes a metric, a Prometheus alert fires, Alertmanager posts it to the Argo Server, and the training workflow starts ([`deploy/pipeline/`](deploy/pipeline), [`deploy/monitoring/`](deploy/monitoring)).
+- **No training/serving skew.** One feature function, one wheel in both images, tests that compare the two paths bit for bit ([`src/mpp/features.py`](src/mpp/features.py), [`tests/test_skew.py`](tests/test_skew.py)).
+- **A measured memory budget.** Every component was sized against measurements; the choices are in [ADR 0002](docs/adr/0002-memory-budget.md).
 
 ## Architecture
 
@@ -56,27 +67,14 @@ flowchart LR
   GF -->|"queries"| PR
 ```
 
-## Run it
+## Quick start
 
 Requirements:
 
-- Docker (Colima or Docker Desktop)
+- Docker (Colima or Docker Desktop), with at least 3.8 GiB for the VM and nothing else of size running in it
 - k3d (default) or kind (`CLUSTER_PROVIDER=kind`, used in CI)
-- kubectl, uv, make, python3, git, openssl
+- kubectl, uv, make, python3, git, openssl, curl
 - Network access on first install: the Argo manifests are fetched from their GitHub releases
-
-Measured on an Apple M1 with 8 GB of RAM, Docker in a Colima VM with 2 vCPUs and 3.8 GiB of memory:
-
-| | Measured |
-|---|---|
-| Cluster node at rest after `make demo` (`docker stats`) | 2.17 GiB |
-| Cluster node at its peak, during the canary | 2.56 GiB |
-| Memory left available in the VM at that peak | 0.70 GiB (two containers of another project used 0.45 GiB) |
-| `make demo`, images already built | 15 min 20 s |
-| `make demo-bad-model` | 3 min 29 s |
-| Images | `mpp-serving:dev` 856 MB, `mpp-pipeline:dev` 2.0 GB (one layer on top of the serving image) |
-
-Give the Docker VM at least 3.8 GiB and nothing else of size to run. Durations depend on how busy the host is; per-pod figures and the choices that made it fit are in [ADR 0002](docs/adr/0002-memory-budget.md).
 
 ```sh
 make demo            # build images, create the cluster, install the platform, run the scenario
@@ -89,14 +87,27 @@ make demo-clean      # delete the cluster, the two local images and .kubeconfig
 | Command | What it does |
 |---|---|
 | `make demo` | Trains and deploys v1 on baseline data, switches the data source to the drifted regime, runs the drift check, waits for the alert to start `retrain-on-drift-*`, follows the gate and the canary, then checks drift again against v2. |
-| `make demo-bad-model` | Submits the workflow with `flip-labels=true force-promote=true`, prints the failed analysis measurements, and exits non-zero unless the workflow failed, the champion is unchanged and the Rollout is `Healthy`. |
+| `make demo-bad-model` | Submits the workflow with `flip-labels=true force-promote=true`, prints the failed analysis measurements, and exits non-zero unless the workflow failed, a new AnalysisRun ended `Failed`, the champion is unchanged and the Rollout is `Healthy` on the champion's version. |
 | `make ui` | Four `kubectl port-forward` processes; Ctrl-C stops them. |
 | `make test` | `ruff check`, `ruff format --check`, `mypy` (strict), `pytest`. |
-| `make demo-clean` | `k3d cluster delete` or `kind delete cluster`, then removes `mpp-pipeline:dev` and `mpp-serving:dev`. |
+| `make demo-clean` | `k3d cluster delete` or `kind delete cluster`, then removes `mpp-pipeline:dev`, `mpp-serving:dev` and `.kubeconfig`. |
 
 Other targets: `make test-rules` (promtool config check and alert unit test, needs Docker), `make manifests` (renders every kustomization), `make footprint` (memory per pod), `make reports` (downloads the model card and the latest Evidently report into `reports/`), `make help`.
 
 The cluster's kubeconfig is written to `./.kubeconfig`; the default kubeconfig is not modified.
+
+Measured on an Apple M1 with 8 GB of RAM, Docker in a Colima VM with 2 vCPUs and 3.8 GiB of memory:
+
+| | Measured |
+|---|---|
+| Cluster node at rest after `make demo` (`docker stats`) | 2.17 GiB |
+| Cluster node at its peak, during the canary | 2.56 GiB |
+| Memory left available in the VM at that peak | 0.70 GiB (two containers of another project used 0.45 GiB) |
+| `make demo`, images already built | 15 min 20 s |
+| `make demo-bad-model` | 3 min 29 s |
+| Images | `mpp-serving:dev` 856 MB, `mpp-pipeline:dev` 2.0 GB (one layer on top of the serving image) |
+
+Durations depend on how busy the host is; per-pod figures and the choices that made it fit are in [ADR 0002](docs/adr/0002-memory-budget.md).
 
 ## What you see
 
@@ -161,7 +172,7 @@ Lines taken from a real run on the machine described above (full logs: [`docs/de
 
 ## How promotion works
 
-- **Gate** ([`src/mpp/gate.py`](src/mpp/gate.py)). Candidate and champion are scored on 2000 freshly generated rows that neither was trained on. Four checks, all must pass: `input_schema` (model signature equals the serving feature schema), `min_auc` (AUC >= 0.70), `latency_p95` (single-record inference p95 <= 50 ms), `beats_champion` (AUC >= champion AUC + 0.01; passes when there is no champion).
+- **Gate** ([`src/mpp/gate.py`](src/mpp/gate.py)). Candidate and champion are scored on the same 2000 rows, generated for the gate from the current data regime with a seed derived from the candidate's training seed (never equal to it; the champion's seed is not checked). Four checks, all must pass: `input_schema` (model signature equals the serving feature schema), `min_auc` (AUC >= 0.70), `latency_p95` (single-record inference p95 <= 50 ms, measured in the gate's own pod), `beats_champion` (AUC >= champion AUC + 0.01; passes when there is no champion).
 - **Decision record.** The checks are stored as `gate_decision.json` on the run and as the `mpp.gate` tag on the version. A rejected candidate makes the `gate` step exit non-zero, so `deploy` does not run.
 - **Aliases** ([`src/mpp/registry.py`](src/mpp/registry.py)). `candidate` is set at registration. On pass, `promote` moves the old champion to `previous` and the candidate to `champion`. On fail, `reject` drops `candidate` and tags the version `rejected`. `rollback` points `champion` back at `previous` and deletes `previous`.
 - **Deploy** ([`src/mpp/deploy.py`](src/mpp/deploy.py)). The step writes the champion's version number to the Rollout's pod-template annotation `mpp.dev/model-version`; pods receive it as `MODEL_VERSION` and load exactly that version. Changing the annotation starts the canary.
@@ -175,7 +186,8 @@ Lines taken from a real run on the machine described above (full logs: [`docs/de
   | `prediction-distribution` | absolute difference between canary and stable share of positive predictions <= 0.25 |
 
   An empty query result (canary without traffic) fails the measurement.
-- **On failure.** If the Rollout ends aborted, does not settle within the step's 900 s timeout, or the step itself raises, the deploy step calls `registry.rollback`, patches the Rollout back to the version it was serving before (read from the Rollout, not from the registry), waits for it to settle and exits non-zero. A failed first deployment has nothing to return to and is left as is.
+- **On failure.** If the Rollout ends aborted, does not settle within the step's 900 s timeout, or the step itself raises, the deploy step calls `registry.rollback` (when there is a `previous`), patches the Rollout back to the version it was serving before (read from the Rollout, not from the registry), waits for it to settle and exits non-zero. A failed first deployment has nothing to return to and is left as is.
+- **Retraining trigger** ([`deploy/monitoring/config/rules.yml`](deploy/monitoring/config/rules.yml), [`deploy/pipeline/retrain-on-drift.yaml`](deploy/pipeline/retrain-on-drift.yaml)). `InputDriftDetected` fires when `mpp_drift_share >= 0.5` and the result is less than 25 minutes old. Alertmanager notifies once per episode (`repeat_interval: 12h`); the event binding submits `train-and-promote` with its default parameters.
 - The workflow holds an Argo mutex (`promotion`), so two runs cannot move the aliases at the same time.
 
 ## Reproducibility and skew
@@ -190,7 +202,7 @@ Skew:
 
 - [`src/mpp/features.py`](src/mpp/features.py) is the only place where raw records become model inputs. Training, evaluation, the gate and the API all call `build_features`.
 - [`tests/test_skew.py`](tests/test_skew.py) checks that the API hands the model a matrix exactly equal to the one built on the training path, and that online and offline probabilities are identical.
-- In [`docker/Dockerfile`](docker/Dockerfile) the `pipeline` image is built `FROM` the `serving` image and adds one layer. [`scripts/check-image-skew.sh`](scripts/check-image-skew.sh) runs in `make images` and fails if the SHA-256 of `features.py` + `schema.py` differs between the two images.
+- In [`docker/Dockerfile`](docker/Dockerfile) the `pipeline` image is built `FROM` the `serving` image and adds one layer. [`scripts/check-image-skew.sh`](scripts/check-image-skew.sh) runs in `make images` and fails if the SHA-256 of `features.py` + `schema.py` differs between the two images, or if their numpy, scikit-learn or skops versions differ.
 - Dependencies are installed with `uv sync --frozen` from `uv.lock`.
 
 ## Design decisions
@@ -203,6 +215,8 @@ Skew:
 
 ## Tested failure modes
 
+Every test named here runs in `make test` unless the row says otherwise.
+
 | Failure | What happens | Proven by |
 |---|---|---|
 | Candidate is worse than the champion | Gate fails `beats_champion`; aliases do not move | `tests/test_gate.py::test_worse_challenger_is_rejected`, `tests/test_pipeline.py::test_promotion_lifecycle_across_three_versions` |
@@ -210,21 +224,24 @@ Skew:
 | Model signature differs from the serving schema | Gate fails `input_schema` | `tests/test_gate.py::test_schema_mismatch_is_rejected`, `tests/test_gate.py::test_wrong_column_type_is_rejected` |
 | Model too slow | Gate fails `latency_p95` | `tests/test_gate.py::test_slow_model_is_rejected`, `tests/test_gate.py::test_measure_times_single_record_inference` |
 | Invalid training data | Run is marked `FAILED`, nothing is trained or registered | `tests/test_pipeline.py::test_invalid_data_stops_the_pipeline_before_training`, `tests/test_schema.py` |
-| Bad model forced past the gate | Analysis fails, rollout is aborted, registry and Rollout return to the previous version | `make demo-bad-model`; forcing is recorded: `tests/test_pipeline.py::test_force_promotes_a_failing_model_and_records_that_it_was_forced` |
+| Bad model forced past the gate | Analysis fails, rollout is aborted, registry and Rollout return to the previous version | `make demo-bad-model` (needs the cluster); forcing is recorded: `tests/test_pipeline.py::test_force_promotes_a_failing_model_and_records_that_it_was_forced` |
 | Canary aborted | `champion` alias restored, failed version tagged `rolled_back`, Rollout patched back | `tests/test_deploy.py::test_aborted_canary_rolls_back_registry_and_rollout`, `tests/test_rollout.py::test_wait_reports_an_aborted_canary` |
 | Rollout never settles | Wait ends as `timed_out`; same rollback as an abort | `tests/test_rollout.py::test_wait_times_out_when_the_rollout_never_settles`, `tests/test_deploy.py::test_timed_out_canary_rolls_back_registry_and_rollout` |
 | API server error during the canary | The wait keeps polling; an error that ends the step still rolls back | `tests/test_rollout.py::test_wait_keeps_polling_when_the_api_server_fails_mid_canary`, `tests/test_deploy.py::test_error_while_waiting_still_rolls_back` |
+| API server unreachable before the canary starts | Registry rolled back, Rollout not touched, step fails | `tests/test_deploy.py::test_error_before_the_rollout_is_read_undoes_the_promotion` |
 | `previous` alias names a version that never served | Rollout returns to the version it was serving | `tests/test_deploy.py::test_rollback_returns_to_the_deployed_version_not_to_a_previous_that_never_served` |
-| Bad model's prediction mix vs an honest retrain | Flipped model differs from stable by more than the 0.25 analysis limit; a retrained model stays under it | `tests/test_demo_premise.py::test_canary_analysis_separates_a_bad_model_from_an_honest_retrain` |
+| Bad model's prediction mix vs an honest retrain | Flipped model differs from stable by more than the analysis limit read from the AnalysisTemplate (0.25); a retrained model stays under it | `tests/test_demo_premise.py::test_canary_analysis_separates_a_bad_model_from_an_honest_retrain` |
 | First deployment fails | Nothing to roll back to; step fails without touching the registry | `tests/test_deploy.py::test_failed_first_deployment_has_nothing_to_roll_back_to` |
+| Stable pod restarts during a canary | It loads its pinned version, not the `champion` alias | `tests/test_serving.py::test_a_pod_loads_the_pinned_version_not_the_champion` |
 | No model available at start-up | The service does not start | `tests/test_serving.py::test_service_does_not_start_without_a_model` |
 | Model raises during inference | Response is 500 and counted in `mpp_http_requests_total{code="500"}` | `tests/test_serving.py::test_model_failures_are_counted_as_server_errors` |
 | Invalid request | 422, no prediction | `tests/test_serving.py::test_invalid_records_are_refused`, `tests/test_serving.py::test_empty_batch_is_refused` |
-| Input drift | Drift share >= 0.5 on drifted traffic, 0 on same-regime traffic | `tests/test_drift.py::test_drifted_traffic_is_detected`, `tests/test_drift.py::test_same_regime_shows_no_drift` |
+| Input drift | Drift share >= 0.5 on drifted traffic, 0 on same-regime traffic; the job pushes it under `job="drift-check"` with the champion's version | `tests/test_drift.py::test_drifted_traffic_is_detected`, `tests/test_drift.py::test_same_regime_shows_no_drift`, `tests/test_drift_job.py::test_drift_job_publishes_the_share_against_the_champions_training_data` |
 | Drift after retraining | Share returns to 0 against the new training data | `tests/test_drift.py::test_retraining_on_drifted_data_clears_the_signal` |
-| Too few live records | Drift check raises; the job logs a skip | `tests/test_drift.py::test_too_few_live_records_is_an_error` |
-| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 25 minutes | `make test-rules` ([`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
-| Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`; `scripts/check-image-skew.sh` (run by `make images`) fails if the two images differ in feature code or in numpy, scikit-learn or skops version |
+| Too few live records | Drift check raises; the job logs a skip, exits 0 and pushes nothing | `tests/test_drift.py::test_too_few_live_records_is_an_error`, `tests/test_drift_job.py::test_drift_job_with_too_few_live_records_is_skipped_and_pushes_nothing` |
+| Drift share crosses 0.5 | `InputDriftDetected` fires at 0.6, not at 0.4, resolves at 0, and ignores a result older than 25 minutes | `make test-rules` (needs Docker; [`deploy/monitoring/tests/rules_test.yml`](deploy/monitoring/tests/rules_test.yml)) |
+| Manifest and code drift apart | Workflow command lines, analysis queries, alert series, version annotation and event endpoint are checked against the code | `tests/test_manifests.py` |
+| Training/serving skew | Feature matrices and probabilities must be exactly equal | `tests/test_skew.py::test_serving_builds_the_same_features_as_training`, `tests/test_skew.py::test_online_and_offline_predictions_agree`; `scripts/check-image-skew.sh` (run by `make images`, needs Docker) |
 | Second consecutive rollback | `RegistryStateError` | `tests/test_registry.py::test_rollback_cannot_be_applied_twice` |
 
 ## Versions
@@ -264,23 +281,47 @@ Tools used for the recorded run:
 1. `test`: `make test`, then `make test-rules manifests`.
 2. `smoke` (after `test`, with `CLUSTER_PROVIDER=kind`): `make smoke` builds the images, creates a kind cluster, installs the platform, trains and deploys v1, and calls `/predict`. On failure it prints pods, workflows, rollouts, analysis runs and recent events.
 
-The workflow file parses as YAML but had not run on GitHub when this was written. What its `smoke` job runs, `CLUSTER_PROVIDER=kind make smoke`, passed on the machine described under "Run it" (kind v0.33.0).
+**The workflow has never run on GitHub.** The file parses as YAML and the action tags it names exist (`git ls-remote`). What its `smoke` job runs, `CLUSTER_PROVIDER=kind make smoke`, passed on the machine described under "Quick start" (kind v0.33.0).
 
 ## Scope and limits
 
-This shows the platform side of MLOps: pipeline, registry, gates, rollout, rollback. The model is deliberately trivial. I have not operated ML systems in a mission.
+This shows the platform side of MLOps: pipeline, registry, gates, rollout, rollback. The model is deliberately trivial. I have not operated ML systems in production for a client.
 
-- The data is synthetic and seeded ([`src/mpp/data.py`](src/mpp/data.py)); the model is a scaled logistic regression.
+Scope:
+
+- The data is synthetic and seeded ([`src/mpp/data.py`](src/mpp/data.py)); the model is a scaled logistic regression. The gate gets labelled data by generating it; a real system has to wait for labels.
 - One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has two.
 - PostgreSQL, SeaweedFS, Prometheus and Alertmanager store their data in `emptyDir` volumes. State dies with the pod, and with the cluster.
-- Traffic is split by pod ratio, not by a router (ADR 0004).
+- No GPU, no feature store, no multi-model serving.
+
+Promotion and rollback:
+
+- Traffic is split by pod ratio, not by a router (ADR 0004). With 2 replicas the canary receives about half of live traffic.
 - One level of rollback. A second consecutive rollback raises an error.
 - Alias moves are separate API calls, not a transaction. A crash between two calls is not repaired automatically.
-- The gate moves `champion` before the canary runs. If the deploy step dies after the gate, or a rollback finds no `previous`, the registry and the Rollout disagree and only the step's log says so (ADR 0003).
+- The gate moves `champion` before the canary runs. If the deploy step's pod is killed after the gate, or a rollback finds no `previous`, the registry and the Rollout disagree and only the step's log says so (ADR 0003). The workflow has no retry and no exit handler.
+- `force-promote` is a parameter of the production workflow. Whoever can submit it can bypass the gate; the version is tagged `mpp.forced=true`.
+- The `evaluate` step's test metrics go into the model card only. The gate scores both models itself.
+
+Drift and retraining:
+
 - Drift is measured on inputs only, sampled from one replica's in-memory buffer of the last 500 records.
-- No authentication on the UIs: Argo Server runs with `--auth-mode=server` over plain HTTP and Grafana grants anonymous Admin. This is a local demo configuration.
-- No GPU, no feature store, no multi-model serving.
+- The alert has no `for:` clause: one check at or above 0.5 starts a retraining. If the retrained model fails the gate, nothing retries until Alertmanager's 12 h repeat interval (ADR 0005).
+
+Security (local demo configuration):
+
+- Argo Server runs with `--auth-mode=server` over plain HTTP and Grafana grants anonymous Admin. A request without a token is served with the Argo Server's service account, so the event endpoint that starts retraining is open to anything inside the cluster, as are the Pushgateway, MLflow, Prometheus and the API's `GET /recent` (raw recent inputs).
+- No NetworkPolicy (k3s runs with its network policy controller disabled), and no `securityContext` on the workloads defined here; both images run as UID 10001.
+- Prometheus's ClusterRole can read pods in every namespace although it only scrapes `mpp`.
 - The recorded image "digest" is the local Docker image ID of the pipeline image (which is built on top of the serving image). Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
+
+Not verified:
+
+- The CI workflow has never run on GitHub (see above).
+- The recorded runs in `docs/` were made at commit `d87741c` (the `mpp.git_commit` tag in the output). Two later changes touch what runs on the cluster and were not re-run there: the deploy step now rolls the registry back when its first read of the Rollout fails (unit-tested), and `make demo-bad-model` makes two more checks before printing "Rollback verified" (shellcheck only).
+- On kind, only `make smoke` was run, not the full demo.
+- In the recorded `make demo`, the successful canary's analysis step lasted 2 min 21 s (17:16:44 to 17:19:05) against about 60 s expected from the template (30 s delay, 3 measurements 15 s apart). The cause was not investigated. The failed analysis in `make demo-bad-model` aborted after 46 s, as configured.
+- `make ui` and `make reports` have no recorded run.
 
 ## Licence
 
