@@ -2,7 +2,7 @@
 
 A model is only allowed into production if it beats the one already there, and it is taken out again, without a person, if live metrics say it was a mistake. This repository is that promotion path, built end to end on a single-node Kubernetes cluster that fits in a 3.8 GiB Docker VM: train, evaluate, gate, register, canary, analyse, roll back, detect drift, retrain.
 
-`make demo` runs the whole story in about 15 minutes; `make demo-bad-model` forces a bad model past the gate and shows the canary analysis sending it back. The output of both, from a real run, is in [`docs/`](docs/).
+`make demo` runs the whole story in about 12 minutes; `make demo-bad-model` forces a bad model past the gate and shows the canary analysis sending it back. The output of both, from a real run, is in [`docs/`](docs/).
 
 ## What it demonstrates
 
@@ -72,6 +72,7 @@ flowchart LR
 Requirements:
 
 - Docker (Colima or Docker Desktop), with at least 3.8 GiB for the VM and nothing else of size running in it
+- About 8 GB free on Docker's data disk for the two images and the cluster: in the recorded run free space went from 13 GB to 5.2 GB. With 3.6 GB free the node evicted pods under `DiskPressure` during the install and `make demo` timed out waiting for the platform. `docker builder prune` frees the build cache.
 - k3d (default) or kind (`CLUSTER_PROVIDER=kind`, used in CI)
 - kubectl, uv, make, python3, git, openssl, curl
 - Network access on first install: the Argo manifests are fetched from their GitHub releases
@@ -103,8 +104,8 @@ Measured on an Apple M1 with 8 GB of RAM, Docker in a Colima VM with 2 vCPUs and
 | Cluster node at rest after `make demo` (`docker stats`) | 2.17 GiB |
 | Cluster node at its peak, during the canary | 2.56 GiB |
 | Memory left available in the VM at that peak | 0.70 GiB (two containers of another project used 0.45 GiB) |
-| `make demo`, images already built | 15 min 20 s |
-| `make demo-bad-model` | 3 min 29 s |
+| `make demo`, from no cluster and a cleared build cache | 12 min 2 s (722 s) |
+| `make demo-bad-model` | 2 min 47 s (167 s) |
 | Images | `mpp-serving:dev` 856 MB, `mpp-pipeline:dev` 2.0 GB (one layer on top of the serving image) |
 
 Durations depend on how busy the host is; per-pod figures and the choices that made it fit are in [ADR 0002](docs/adr/0002-memory-budget.md).
@@ -115,29 +116,29 @@ Lines taken from a real run on the machine described above (full logs: [`docs/de
 
 ```text
 ==> 1/6 Train v1 on baseline data and deploy it
-    2026-12-27 17:10:26,032 INFO min_auc         PASS  auc 0.8307 vs floor 0.7000
-    2026-12-27 17:10:26,032 INFO beats_champion  PASS  no champion yet: first promotion
-    2026-12-27 17:10:26,033 INFO gate PASSED: v1 is the champion
+    2026-12-27 20:00:28,380 INFO min_auc         PASS  auc 0.8307 vs floor 0.7000
+    2026-12-27 20:00:28,380 INFO beats_champion  PASS  no champion yet: first promotion
+    2026-12-27 20:00:28,380 INFO gate PASSED: v1 is the champion
     champion   -> v1
     previous   -> (unset)
 ==> 2/6 Inject drift: the data source switches to the drifted regime
 ==> 3/6 Drift check (Evidently) against v1's training data
-    2026-12-27 17:13:54,863 INFO drift check against v1 training data: 4 columns drifted, share 0.80
+    2026-12-27 20:02:25,933 INFO drift check against v1 training data: 4 columns drifted, share 0.80
   mpp_drift_share in Prometheus: 0.8
 ==> 4/6 Alert fires and starts the retraining workflow
   alert state: firing
-  workflow started by Alertmanager: retrain-on-drift-649pv
+  workflow started by Alertmanager: retrain-on-drift-yp9kj
 ==> 5/6 Retraining, promotion gate, canary rollout
-    2026-12-27 17:16:09,087 INFO min_auc         PASS  auc 0.8025 vs floor 0.7000
-    2026-12-27 17:16:09,088 INFO beats_champion  PASS  auc 0.8025 vs champion v1 0.6294 + margin 0.0100
-    2026-12-27 17:16:09,088 INFO gate PASSED: v2 is the champion
-    2026-12-27 17:16:33,843 INFO rolling out v2 (currently deployed: v1)
-    2026-12-27 17:19:56,705 INFO rollout complete: v2 serves 100% of traffic
-    churn-api-5965f8d4d8-2-1   Successful   3m50s
+    2026-12-27 20:03:55,776 INFO min_auc         PASS  auc 0.7705 vs floor 0.7000
+    2026-12-27 20:03:55,776 INFO beats_champion  PASS  auc 0.7705 vs champion v1 0.6027 + margin 0.0100
+    2026-12-27 20:03:55,776 INFO gate PASSED: v2 is the champion
+    2026-12-27 20:04:11,969 INFO rolling out v2 (currently deployed: v1)
+    2026-12-27 20:05:27,418 INFO rollout complete: v2 serves 100% of traffic
+    churn-api-5965f8d4d8-2-1   Successful   82s
 ==> 6/6 Result
     champion   -> v2
     previous   -> v1
-    2026-12-27 17:21:48,622 INFO drift check against v2 training data: 0 columns drifted, share 0.00
+    2026-12-27 20:06:45,122 INFO drift check against v2 training data: 0 columns drifted, share 0.00
   mpp_drift_share in Prometheus: 0
 ==> Done: v1 -> v2. Run 'make ui' for MLflow, Argo, Grafana; 'make demo-bad-model' for the rollback.
 ```
@@ -146,16 +147,16 @@ Lines taken from a real run on the machine described above (full logs: [`docs/de
 
 ```text
 ==> 2/3 Train on inverted labels and force the promotion past the gate
-    2026-12-27 17:25:54,222 INFO min_auc         FAIL  auc 0.2400 vs floor 0.7000
-    2026-12-27 17:25:54,222 INFO beats_champion  FAIL  auc 0.2400 vs champion v2 0.7545 + margin 0.0100
-    2026-12-27 17:25:54,222 WARNING gate FAILED but --force is set: v3 promoted
-    2026-12-27 17:26:13,566 INFO rolling out v3 (currently deployed: v2)
-    2026-12-27 17:27:09,365 ERROR rollout of v3 ended as aborted
-    2026-12-27 17:27:10,030 WARNING registry rolled back: champion alias is v2 again
-    2026-12-27 17:27:25,547 WARNING rollout back on v2: healthy
-    prediction-distribution: Failed (failed 2, successful ) last value [0.5340787951486373]
+    2026-12-27 20:08:12,168 INFO min_auc         FAIL  auc 0.2400 vs floor 0.7000
+    2026-12-27 20:08:12,168 INFO beats_champion  FAIL  auc 0.2400 vs champion v2 0.7572 + margin 0.0100
+    2026-12-27 20:08:12,168 WARNING gate FAILED but --force is set: v3 promoted
+    2026-12-27 20:08:29,411 INFO rolling out v3 (currently deployed: v2)
+    2026-12-27 20:09:24,937 ERROR rollout of v3 ended as aborted
+    2026-12-27 20:09:25,259 WARNING registry rolled back: champion alias is v2 again
+    2026-12-27 20:09:30,339 WARNING rollout back on v2: healthy
+    prediction-distribution: Failed (failed 2, successful ) last value [0.5288486591988317]
     error-rate: Successful (failed , successful 2) last value [0]
-    latency-p95: Successful (failed , successful 2) last value [0.04939913123020353]
+    latency-p95: Successful (failed , successful 2) last value [0.035942065612438914]
 ==> 3/3 Result
   workflow phase: Failed (expected: Failed)
     champion   -> v2
@@ -293,6 +294,7 @@ Scope:
 - One node. No high availability: every Deployment defined in `deploy/` has one replica; only the API has two.
 - PostgreSQL, SeaweedFS, Prometheus and Alertmanager store their data in `emptyDir` volumes. State dies with the pod, and with the cluster.
 - The recorded image "digest" is the local Docker image ID of the pipeline image (which is built on top of the serving image). Images are imported into the cluster (`k3d image import` / `kind load`) without a registry, so there is no registry digest to record.
+- Grafana measured 249 MiB against a memory limit of 256Mi (ADR 0002, [`deploy/monitoring/grafana.yaml`](deploy/monitoring/grafana.yaml)): 7 MiB of headroom.
 - No GPU, no feature store, no multi-model serving.
 
 Promotion and rollback:
@@ -303,6 +305,8 @@ Promotion and rollback:
 - The gate moves `champion` before the canary runs. If the deploy step's pod is killed after the gate, or a rollback finds no `previous`, the registry and the Rollout disagree and only the step's log says so (ADR 0003). The workflow has no retry and no exit handler.
 - `force-promote` is a parameter of the production workflow. Whoever can submit it can bypass the gate; the version is tagged `mpp.forced=true`.
 - The `evaluate` step's test metrics go into the model card only. The gate scores both models itself.
+- Each gate run draws its own 2000-row holdout, so the same model gets different scores. In the recorded runs v2 scored AUC 0.7705 as the candidate in `make demo` and 0.7572 as the champion in `make demo-bad-model`: a spread of 0.0133, larger than the 0.01 margin of `beats_champion`.
+- `wait_workflow` in [`scripts/lib.sh`](scripts/lib.sh) gives up after 1200 s by default. The deploy step can last longer: two waits of 900 s under a 2100 s deadline. On a canary that never settles, the demo script would print `Timeout` while the step is still restoring the previous version.
 
 Drift and retraining:
 
@@ -318,9 +322,10 @@ Security (local demo configuration):
 Not verified:
 
 - The CI workflow has never run on GitHub (see above).
-- The recorded runs in `docs/` were made at commit `d87741c` (the `mpp.git_commit` tag in the output). Two later changes touch what runs on the cluster and were not re-run there: the deploy step now rolls the registry back when its first read of the Rollout fails (unit-tested), and `make demo-bad-model` makes two more checks before printing "Rollback verified" (shellcheck only).
+- The recorded runs in `docs/` were made at commit `3c78feb` (the `mpp.git_commit` tag in the output), from a deleted cluster and a cleared build cache. Commits after it change documentation, comments and one test fixture. Neither run exercises the path where the deploy step's first read of the Rollout fails and the registry is rolled back; that path is unit-tested only.
 - On kind, only `make smoke` was run, not the full demo.
-- In the recorded `make demo`, the successful canary's analysis step lasted 2 min 21 s (17:16:44 to 17:19:05) against about 60 s expected from the template (30 s delay, 3 measurements 15 s apart). The cause was not investigated. The failed analysis in `make demo-bad-model` aborted after 46 s, as configured.
+- The duration of a successful canary analysis is about 60 s by the template (30 s delay, 3 measurements 15 s apart). It was observed once at 2 min 21 s, in an earlier run at commit `d87741c`, and at 60 s in the recorded run (AnalysisRun started 20:04:19, last measurement 20:05:19). The cause of the longer one was not investigated. The failed analysis in `make demo-bad-model` aborted after 45 s (20:08:38 to 20:09:23), as configured.
+- Before the recorded run, three attempts at the same commit failed while the platform was starting. The pod events saved from the third show the cause: `The node was low on resource: ephemeral-storage. Threshold quantity: 1047767465, available: 0.` The Docker disk had 3.6 GB free before the cluster started; with the build cache cleared (13 GB free) the run passed. See the disk requirement under "Quick start".
 - `make ui` and `make reports` have no recorded run.
 
 ## Licence
