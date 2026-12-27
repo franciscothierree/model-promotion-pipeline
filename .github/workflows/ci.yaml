@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - run: make test
+      - run: make test-rules manifests
+
+  smoke:
+    name: kind smoke test
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 40
+    env:
+      CLUSTER_PROVIDER: kind
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+      # kind, kubectl and docker are preinstalled on ubuntu-latest runners.
+      - run: make smoke
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          export KUBECONFIG="$PWD/.kubeconfig"
+          kubectl get pods -A
+          kubectl -n mpp get workflows,rollouts,analysisruns
+          kubectl -n mpp get events --sort-by=.lastTimestamp | tail -40

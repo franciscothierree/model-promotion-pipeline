@@ -8,7 +8,7 @@ export KUBECONFIG := $(CURDIR)/.kubeconfig
 export CLUSTER CLUSTER_PROVIDER
 
 .DEFAULT_GOAL := help
-.PHONY: help test lint typecheck unit manifests images cluster platform demo demo-bad-model \
+.PHONY: help test lint typecheck unit test-rules manifests images cluster platform demo demo-bad-model \
         demo-clean smoke ui footprint reports
 
 help: ## List targets
@@ -26,14 +26,20 @@ typecheck:
 unit:
 	uv run pytest
 
+test-rules: ## promtool: config syntax and the drift alert's unit test (needs docker)
+	docker run --rm -v "$(CURDIR)/deploy/monitoring:/m:ro" --entrypoint promtool \
+		prom/prometheus:v3.17.0 check config --syntax-only /m/config/prometheus.yml
+	docker run --rm -v "$(CURDIR)/deploy/monitoring:/m:ro" --entrypoint promtool \
+		prom/prometheus:v3.17.0 test rules /m/tests/rules_test.yml
+
 manifests: ## Render every kustomization (needs network for the pinned Argo manifests)
 	@for dir in argo platform monitoring pipeline serving; do \
 		kubectl kustomize deploy/$$dir > /dev/null && echo "deploy/$$dir ok" || exit 1; \
 	done
 
-images: ## Build the pipeline and serving images from the same wheel
-	docker build -f docker/Dockerfile --target pipeline -t mpp-pipeline:dev .
+images: ## Build the serving image and the pipeline image layered on top of it
 	docker build -f docker/Dockerfile --target serving -t mpp-serving:dev .
+	docker build -f docker/Dockerfile --target pipeline -t mpp-pipeline:dev .
 	scripts/check-image-skew.sh
 
 cluster: ## Create the single-node cluster
