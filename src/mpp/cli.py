@@ -4,13 +4,29 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
 from mpp.data import REGIMES
 
 log = logging.getLogger("mpp")
+REGIME_ENV = "MPP_DATA_REGIME"
+SEED_SPACE = 1_000_000
+
+
+def _flag(value: str) -> bool:
+    """Parse the explicit true/false values Argo passes for workflow parameters."""
+    if value not in {"true", "false"}:
+        raise argparse.ArgumentTypeError(f"expected true or false, got {value!r}")
+    return value == "true"
+
+
+def _optional_seed(value: str) -> int | None:
+    """An empty value means: pick a seed and record it on the run."""
+    return int(value) if value else None
 
 
 def _write_output(path: Path | None, value: object) -> None:
@@ -22,8 +38,9 @@ def _write_output(path: Path | None, value: object) -> None:
 def _validate(args: argparse.Namespace) -> int:
     from mpp import pipeline  # noqa: PLC0415
 
-    run_id = pipeline.validate_data(args.rows, args.seed, args.regime)
-    log.info("data valid; run %s", run_id)
+    seed = int(time.time()) % SEED_SPACE if args.seed is None else args.seed
+    run_id = pipeline.validate_data(args.rows, seed, args.regime)
+    log.info("data valid (regime=%s seed=%d); run %s", args.regime, seed, run_id)
     _write_output(args.output, run_id)
     return 0
 
@@ -62,7 +79,7 @@ def _gate(args: argparse.Namespace) -> int:
         min_improvement=args.min_improvement,
         max_p95_latency_ms=args.max_p95_latency_ms,
     )
-    outcome = pipeline.run_gate(args.regime, args.seed, policy, force=args.force)
+    outcome = pipeline.run_gate(args.regime, policy, force=args.force)
     for check in outcome.decision.checks:
         log.info("%-15s %s  %s", check.name, "PASS" if check.passed else "FAIL", check.detail)
     if outcome.decision.passed:
@@ -82,8 +99,12 @@ def _deploy(args: argparse.Namespace) -> int:
 
 def _drift(args: argparse.Namespace) -> int:
     from mpp import drift_job  # noqa: PLC0415
+    from mpp.drift import InsufficientDataError  # noqa: PLC0415
 
-    drift_job.run(args.serving_url, args.pushgateway)
+    try:
+        drift_job.run(args.serving_url, args.pushgateway)
+    except InsufficientDataError as error:
+        log.warning("drift check skipped: %s", error)
     return 0
 
 
@@ -96,19 +117,20 @@ def _loadgen(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for every sub-command."""
+    default_regime = os.environ.get(REGIME_ENV, "baseline")
     parser = argparse.ArgumentParser(prog="mpp")
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate = commands.add_parser("validate", help="generate and validate the dataset")
     validate.add_argument("--rows", type=int, default=4000)
-    validate.add_argument("--seed", type=int, required=True)
-    validate.add_argument("--regime", choices=REGIMES, default="baseline")
+    validate.add_argument("--seed", type=_optional_seed, default=None)
+    validate.add_argument("--regime", choices=REGIMES, default=default_regime)
     validate.add_argument("--output", type=Path)
     validate.set_defaults(handler=_validate)
 
     train = commands.add_parser("train", help="fit and log the model")
     train.add_argument("--run-id", required=True)
-    train.add_argument("--flip-labels", action="store_true")
+    train.add_argument("--flip-labels", type=_flag, default=False)
     train.set_defaults(handler=_train)
 
     evaluate = commands.add_parser("evaluate", help="score the model on the test split")
@@ -121,12 +143,11 @@ def build_parser() -> argparse.ArgumentParser:
     register.set_defaults(handler=_register)
 
     gate = commands.add_parser("gate", help="promote the candidate if it passes the gate")
-    gate.add_argument("--regime", choices=REGIMES, default="baseline")
-    gate.add_argument("--seed", type=int, required=True)
+    gate.add_argument("--regime", choices=REGIMES, default=default_regime)
     gate.add_argument("--min-auc", type=float, default=0.70)
     gate.add_argument("--min-improvement", type=float, default=0.01)
     gate.add_argument("--max-p95-latency-ms", type=float, default=50.0)
-    gate.add_argument("--force", action="store_true")
+    gate.add_argument("--force", type=_flag, default=False)
     gate.set_defaults(handler=_gate)
 
     deploy = commands.add_parser("deploy", help="roll the champion out and watch the canary")
@@ -142,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     loadgen = commands.add_parser("loadgen", help="send synthetic traffic")
     loadgen.add_argument("--url", required=True)
-    loadgen.add_argument("--regime", choices=REGIMES, default="baseline")
+    loadgen.add_argument("--regime", choices=REGIMES, default=default_regime)
     loadgen.add_argument("--rps", type=float, default=4.0)
     loadgen.set_defaults(handler=_loadgen)
     return parser

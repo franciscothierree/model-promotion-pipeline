@@ -132,10 +132,11 @@ def register_model(run_id: str) -> int:
     return version
 
 
-def run_gate(
-    regime: Regime, seed: int, policy: gate.GatePolicy, force: bool = False
-) -> GateOutcome:
+def run_gate(regime: Regime, policy: gate.GatePolicy, force: bool = False) -> GateOutcome:
     """Compare candidate and champion on fresh data; move the alias only on pass.
+
+    The held-out set comes from the current ``regime`` with a seed derived from
+    the candidate's, so neither model has seen it.
 
     ``force`` promotes a failing candidate anyway. It exists so the rollback
     path can be demonstrated; the decision is still recorded as failed.
@@ -146,16 +147,17 @@ def run_gate(
     if candidate is None:
         raise registry.RegistryStateError("no candidate to evaluate")
     champion = store.get_alias(registry.CHAMPION)
+    run_id = client.get_model_version(MODEL_NAME, str(candidate)).run_id
+    if run_id is None:
+        raise registry.RegistryStateError(f"v{candidate} has no source run")
+    seed = int(client.get_run(run_id).data.params["seed"])
     holdout = generate(GATE_HOLDOUT_ROWS, seed + GATE_SEED_OFFSET, regime)
 
     challenger_report = _report(candidate, holdout)
     champion_report = None if champion is None else _report(champion, holdout)
     decision = gate.decide(challenger_report, champion_report, policy)
 
-    payload = json.dumps(decision.to_dict(), indent=2)
-    run_id = client.get_model_version(MODEL_NAME, str(candidate)).run_id
-    if run_id is not None:
-        client.log_text(run_id, payload, "gate_decision.json")
+    client.log_text(run_id, json.dumps(decision.to_dict(), indent=2), "gate_decision.json")
     store.set_tag(candidate, "mpp.gate", "passed" if decision.passed else "failed")
 
     forced = force and not decision.passed

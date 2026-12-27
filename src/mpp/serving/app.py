@@ -27,7 +27,7 @@ from mpp.gate import ProbabilisticModel
 from mpp.registry import CHAMPION
 from mpp.schema import validate_inputs
 
-RECENT_BUFFER_SIZE = 1000
+RECENT_BUFFER_SIZE = 500
 MAX_BATCH = 100
 DECISION_THRESHOLD = 0.5
 
@@ -108,7 +108,11 @@ def create_app(loader: ModelLoader = load_from_registry) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        state["loaded"] = loader()
+        loaded = loader()
+        # Create both series at zero so the canary analysis never sees a missing one.
+        for prediction in ("0", "1"):
+            predictions_total.labels(str(loaded.version), prediction)
+        state["loaded"] = loaded
         yield
 
     app = FastAPI(title="churn-classifier", lifespan=lifespan)

@@ -38,12 +38,12 @@ def test_promotion_lifecycle_across_three_versions() -> None:
     # v1: nothing to beat, becomes champion.
     _, v1 = train_and_register(1, "baseline")
     assert aliases() == {"candidate": v1, "champion": None, "previous": None}
-    assert pipeline.run_gate("baseline", 1, POLICY).promoted
+    assert pipeline.run_gate("baseline", POLICY).promoted
     assert aliases() == {"candidate": None, "champion": v1, "previous": None}
 
     # v2: retrained after drift, beats v1 on drifted data.
     run_v2, v2 = train_and_register(2, "drifted")
-    outcome = pipeline.run_gate("drifted", 2, POLICY)
+    outcome = pipeline.run_gate("drifted", POLICY)
     assert outcome.decision.passed
     assert aliases() == {"candidate": None, "champion": v2, "previous": v1}
     logged = json.loads(mlflow.artifacts.load_text(f"runs:/{run_v2}/gate_decision.json"))
@@ -52,7 +52,7 @@ def test_promotion_lifecycle_across_three_versions() -> None:
 
     # v3: deliberately bad, rejected; aliases do not move.
     _, v3 = train_and_register(3, "drifted", flip_labels=True)
-    rejected = pipeline.run_gate("drifted", 3, POLICY)
+    rejected = pipeline.run_gate("drifted", POLICY)
     assert not rejected.promoted
     assert set(rejected.decision.failures) == {"min_auc", "beats_champion"}
     assert aliases() == {"candidate": None, "champion": v2, "previous": v1}
@@ -63,10 +63,10 @@ def test_promotion_lifecycle_across_three_versions() -> None:
 
 def test_force_promotes_a_failing_model_and_records_that_it_was_forced() -> None:
     _, v1 = train_and_register(1, "drifted")
-    pipeline.run_gate("drifted", 1, POLICY)
+    pipeline.run_gate("drifted", POLICY)
     _, v2 = train_and_register(2, "drifted", flip_labels=True)
 
-    outcome = pipeline.run_gate("drifted", 2, POLICY, force=True)
+    outcome = pipeline.run_gate("drifted", POLICY, force=True)
 
     assert not outcome.decision.passed
     assert outcome.forced
@@ -125,4 +125,4 @@ def test_invalid_data_stops_the_pipeline_before_training() -> None:
 
 def test_gate_without_candidate_is_an_error() -> None:
     with pytest.raises(registry.RegistryStateError, match="no candidate"):
-        pipeline.run_gate("baseline", 1, POLICY)
+        pipeline.run_gate("baseline", POLICY)

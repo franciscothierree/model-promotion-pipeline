@@ -9,3 +9,4 @@ mlruns/
 mlflow.db
 reports/
 .DS_Store
+.kubeconfig
