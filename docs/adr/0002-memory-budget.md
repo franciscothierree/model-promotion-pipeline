@@ -29,7 +29,7 @@ order.
 | Upstream "minimal" CRDs for Argo Workflows instead of the "full" ones in `install.yaml` | k3s process 1.59 GiB with the full CRDs, 0.64 to 0.80 GiB with the minimal ones |
 | MLflow job executor switched off (`MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`) | Server 1.44 GiB (OOM-killed at a 900 MiB limit) down to 379 MiB |
 | MLflow app started directly under uvicorn, not through `mlflow server` | The `mlflow server` parent process stays resident at 189 MiB; without it the pod uses about 240 MiB |
-| Plain Prometheus, Alertmanager, Pushgateway and Grafana Deployments instead of kube-prometheus-stack | 57 + 15 + 13 + 239 MiB; no operator, no node-exporter, no kube-state-metrics |
+| Plain Prometheus, Alertmanager, Pushgateway and Grafana Deployments instead of kube-prometheus-stack | 51 + 18 + 15 + 249 MiB (table below); no operator, no node-exporter, no kube-state-metrics |
 | No KServe, Knative or Istio (ADR 0001); no Argo Events (ADR 0005) | Not installed, so not measured |
 | 2 serving replicas and one canary step instead of 4 replicas and two steps (ADR 0004) | About 170 MiB per serving pod |
 | One workflow at a time (`parallelism: 1`) | A pipeline step and a drift check side by side cost about 400 MiB |
@@ -98,5 +98,5 @@ Two things are not memory but come from the same machine:
    is not short.
 2. A bigger VM. Not available: the machine has 8 GB in total and the VM size
    belongs to the machine's owner, not to this project.
-3. Dropping Grafana (239 MiB, the largest optional component). Rejected: the
+3. Dropping Grafana (249 MiB, the largest optional component). Rejected: the
    dashboard is the fastest way to see the canary and the rollback happen.

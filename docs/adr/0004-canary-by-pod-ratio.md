@@ -19,7 +19,7 @@ for one (ADR 0002).
 No traffic router. The `churn-api` Rollout runs 2 replicas behind a single
 Service, with one canary step: `setWeight: 50`, an analysis, then 100. During
 the analysis one pod runs the new version and one the old. Each serving pod
-costs about 125 MiB and the node has none to spare (ADR 0002), so the demo
+costs about 170 MiB and the node has none to spare (ADR 0002), so the demo
 runs the smallest Rollout that still has a canary to analyse.
 
 The analysis must still judge the canary alone. Argo Rollouts puts the

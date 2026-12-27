@@ -48,7 +48,8 @@ to the `champion` alias, which is convenient outside the cluster.
   the canary runs, so during a canary the alias names a version that is not
   yet proven. After a failed canary the deploy step puts the Rollout back on
   the version it was serving (read from the Rollout before patching) and rolls
-  the registry back to `previous`.
+  the registry back to `previous`. If that first read fails, the Rollout was
+  never patched and only the registry is rolled back.
 - The two can still disagree, and only a log line says so: when an earlier
   deploy step died after the gate (so `previous` never served), or when there
   is no `previous` to restore. Nothing reconciles this automatically.
