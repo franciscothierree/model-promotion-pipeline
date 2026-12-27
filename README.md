@@ -264,7 +264,7 @@ Tools used for the recorded run:
 1. `test`: `make test`, then `make test-rules manifests`.
 2. `smoke` (after `test`, with `CLUSTER_PROVIDER=kind`): `make smoke` builds the images, creates a kind cluster, installs the platform, trains and deploys v1, and calls `/predict`. On failure it prints pods, workflows, rollouts, analysis runs and recent events.
 
-The workflow has been validated as YAML but had not run on GitHub when this was written.
+The workflow file parses as YAML but had not run on GitHub when this was written. What its `smoke` job runs, `CLUSTER_PROVIDER=kind make smoke`, passed on the machine described under "Run it" (kind v0.33.0).
 
 ## Scope and limits
 
